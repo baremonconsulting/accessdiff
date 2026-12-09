@@ -1,0 +1,70 @@
+name: ACD-3 Snowflake pilot
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_revision:
+        description: Full, approved commit SHA on main
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  verify:
+    name: Verify the dispatch target
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require the approved main revision
+        env:
+          EXPECTED_REVISION: ${{ inputs.expected_revision }}
+        run: |
+          if [[ "$GITHUB_REPOSITORY" != "baremonconsulting/accessdiff" || "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "Dispatch this workflow on the AccessDiff main branch." >&2
+            exit 1
+          fi
+          if [[ ! "$EXPECTED_REVISION" =~ ^[0-9a-f]{40}$ || "$EXPECTED_REVISION" != "$GITHUB_SHA" ]]; then
+            echo "The dispatch revision differs from the approved SHA." >&2
+            exit 1
+          fi
+          printf "Approved revision: %s\n" "$GITHUB_SHA"
+
+  profiles:
+    name: Check ${{ matrix.profile }}
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    environment: ${{ matrix.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: service
+            environment: acd3-service
+          - profile: service_agent
+            environment: acd3-service-agent
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Verify and install the pilot
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python --version
+          env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+            python -m pip install .
+          env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+            python -m pip install --only-binary=:all: --require-hashes -r tests/requirements-acd3.txt
+      - name: Verify the Snowflake session and ticket
+        env:
+          ACCESSDIFF_PILOT_PROFILE: ${{ matrix.profile }}
+          ACCESSDIFF_PROFILE_TOML: ${{ secrets.ACCESSDIFF_PROFILE_TOML }}
+        run: python -m accessdiff.pilot

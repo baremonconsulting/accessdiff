@@ -39,3 +39,18 @@ For the later live pilot, each approved profile will come from
 protected GitHub environment. Store connection metadata in the profile.
 Configure authentication separately within the environment. The bootstrap
 workflows use no Snowflake profiles or credentials from the environment.
+
+## Snowflake feasibility pilot
+
+Use **ACD-3 Snowflake pilot** from an approved commit on `main`. The two jobs
+use environment-scoped profiles for independent `SERVICE` and `SERVICE_AGENT`
+connections authenticated through GitHub OIDC and Snowflake workload identity
+federation. Configure `ACCESSDIFF_PROFILE_TOML` with exactly one matching
+`profiles.service` or `profiles.service_agent` entry in each environment.
+
+The pilot is scoped to an isolated synthetic fixture. It verifies the primary
+role, disabled secondary roles and agent flag before querying the same ticket
+through that session. The service profile must see the reference contact value,
+and the agent profile must see the exact mask. GitHub logs report the result and
+tool versions. A query tag based on the run ID, attempt and profile lets the
+administrator obtain query IDs in Snowflake for the internal test record.

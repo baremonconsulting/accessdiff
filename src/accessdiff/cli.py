@@ -9,10 +9,7 @@ PROFILE_FIELDS = {"account", "user", "user_type", "role", "warehouse", "database
 USER_TYPES = {"SERVICE", "SERVICE_AGENT"}
 
 
-def count_profiles(path: Path) -> int:
-    with path.open("rb") as stream:
-        document = tomllib.load(stream)
-
+def validate_profiles(document: dict) -> dict[str, dict[str, str]]:
     profiles = document.get("profiles")
     if document.keys() != {"profiles"} or not isinstance(profiles, dict) or not profiles:
         raise ValueError("Expected a non-empty profiles table.")
@@ -25,7 +22,12 @@ def count_profiles(path: Path) -> int:
         if profile["user_type"] not in USER_TYPES:
             raise ValueError("Profile user_type must be SERVICE or SERVICE_AGENT.")
 
-    return len(profiles)
+    return profiles
+
+
+def count_profiles(path: Path) -> int:
+    with path.open("rb") as stream:
+        return len(validate_profiles(tomllib.load(stream)))
 
 
 def main(argv: list[str] | None = None) -> int:
