@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "accessdiff"
+version = "0.1.0.dev0"
+description = "Regression tests for data access in Snowflake"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+accessdiff = "accessdiff.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

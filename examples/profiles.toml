@@ -1,0 +1,17 @@
+[profiles.service]
+account = "EXAMPLE_ORG-EXAMPLE_ACCOUNT"
+user = "EXAMPLE_SERVICE"
+user_type = "SERVICE"
+role = "EXAMPLE_READER"
+warehouse = "EXAMPLE_WAREHOUSE"
+database = "EXAMPLE_DATABASE"
+schema = "EXAMPLE_SCHEMA"
+
+[profiles.service_agent]
+account = "EXAMPLE_ORG-EXAMPLE_ACCOUNT"
+user = "EXAMPLE_SERVICE_AGENT"
+user_type = "SERVICE_AGENT"
+role = "EXAMPLE_READER"
+warehouse = "EXAMPLE_WAREHOUSE"
+database = "EXAMPLE_DATABASE"
+schema = "EXAMPLE_SCHEMA"

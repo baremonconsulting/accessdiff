@@ -1,0 +1,41 @@
+# AccessDiff
+
+AccessDiff is a project for regression testing data access in Snowflake. This
+initial baseline installs a Python CLI and checks the shape of fictitious
+profiles for ordinary service and agentic SQL sessions.
+
+## Run locally
+
+Use Python 3.12 with venv and pip support. The build backend is pinned in `pyproject.toml`, and the CLI
+has no runtime dependencies.
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+accessdiff check-profiles examples/profiles.toml
+python -m unittest discover -s tests -v
+```
+
+The example uses a common role and separate identities. Each entry supplies
+`account`, `user`, `user_type`, `role`, `warehouse`, `database` and `schema`.
+The command checks these fields locally. It prints a count on success and exits
+with status 2 when the file is unreadable or invalid.
+
+## GitHub Actions
+
+**Public checks** install the package, run the tests and check the synthetic
+configuration on pull requests and pushes to `main`.
+
+**Trusted smoke** is a manual check for an approved commit on `main`. Supply
+the full commit SHA as `expected_revision` when dispatching it. It checks out
+that revision and records the verified SHA and Python version in the run log.
+
+Both workflows use the example profiles, run without a Snowflake connection,
+and grant the workflow token read access to repository contents.
+
+For the later live pilot, each approved profile will come from
+`ACCESSDIFF_PROFILE_TOML`, an encrypted secret scoped to that identity's
+protected GitHub environment. Store connection metadata in the profile.
+Configure authentication separately within the environment. The bootstrap
+workflows use no Snowflake profiles or credentials from the environment.
