@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AccessDiff run report v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "visibility", "run_id", "attempt", "tool", "revisions",
+    "required_profiles", "selected_profile", "complete", "status", "run_error", "results"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "visibility": {"enum": ["sanitized", "internal"]},
+    "run_id": {"$ref": "#/$defs/label"},
+    "attempt": {"type": "integer", "minimum": 1},
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "revision"],
+      "properties": {
+        "version": {"type": ["string", "null"], "minLength": 1},
+        "revision": {"type": ["string", "null"], "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"}
+      }
+    },
+    "revisions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["data", "expectations", "baseline_policy", "policy", "context"],
+      "properties": {
+        "data": {"$ref": "#/$defs/nullable_label"},
+        "expectations": {"$ref": "#/$defs/nullable_label"},
+        "baseline_policy": {"$ref": "#/$defs/nullable_label"},
+        "policy": {"$ref": "#/$defs/nullable_label"},
+        "context": {"$ref": "#/$defs/nullable_label"}
+      }
+    },
+    "required_profiles": {
+      "type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/identifier"}
+    },
+    "selected_profile": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/identifier"}]},
+    "complete": {"type": "boolean"},
+    "status": {"enum": ["PASS", "FAIL", "ERROR", "INCOMPLETE"]},
+    "run_error": {"enum": [null, "CONFIGURATION_ERROR", "INTERRUPTED"]},
+    "results": {"type": "array", "items": {"$ref": "#/$defs/result"}}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"complete": {"const": true}}},
+      "then": {
+        "properties": {
+          "status": {"enum": ["PASS", "FAIL", "ERROR"]},
+          "run_error": {"type": "null"},
+          "required_profiles": {"minItems": 1},
+          "revisions": {
+            "properties": {
+              "data": {"type": "string"},
+              "expectations": {"type": "string"},
+              "baseline_policy": {"type": "string"}
+            }
+          },
+          "results": {
+            "minItems": 1,
+            "items": {
+              "properties": {
+                "status": {"enum": ["PASS", "FAIL", "ERROR"]},
+                "diagnostic": {"not": {"const": "INTERRUPTED"}}
+              }
+            }
+          }
+        }
+      },
+      "else": {"properties": {"status": {"const": "INCOMPLETE"}}}
+    },
+    {
+      "if": {"properties": {"status": {"const": "PASS"}}},
+      "then": {"properties": {"results": {"items": {"properties": {"status": {"const": "PASS"}}}}}}
+    },
+    {
+      "if": {"properties": {"status": {"const": "FAIL"}}},
+      "then": {
+        "properties": {"results": {
+          "items": {"properties": {"status": {"enum": ["PASS", "FAIL"]}}},
+          "contains": {"properties": {"status": {"const": "FAIL"}}}
+        }}
+      }
+    },
+    {
+      "if": {"properties": {"status": {"const": "ERROR"}}},
+      "then": {"properties": {"results": {"contains": {"properties": {"status": {"const": "ERROR"}}}}}}
+    },
+    {
+      "if": {"properties": {"visibility": {"const": "sanitized"}}},
+      "then": {"properties": {"results": {"items": {"properties": {"query_id": {"type": "null"}}}}}}
+    }
+  ],
+  "$defs": {
+    "identifier": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$"},
+    "label": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"},
+    "nullable_label": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/label"}]},
+    "verified_context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verified", "secondary_roles_disabled", "agent_activated"],
+      "properties": {
+        "verified": {"const": true},
+        "secondary_roles_disabled": {"const": true},
+        "agent_activated": {"type": "boolean"}
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["test_id", "profile", "status", "diagnostic", "context", "query_id"],
+      "properties": {
+        "test_id": {"$ref": "#/$defs/identifier"},
+        "profile": {"$ref": "#/$defs/identifier"},
+        "status": {"enum": ["PASS", "FAIL", "ERROR", "NOT_RUN"]},
+        "diagnostic": {"type": ["string", "null"]},
+        "context": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/verified_context"}]},
+        "query_id": {"type": ["string", "null"], "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "status": {"const": "PASS"}, "diagnostic": {"type": "null"}, "context": {"type": "object"}
+          }
+        },
+        {
+          "properties": {
+            "status": {"const": "FAIL"},
+            "diagnostic": {"enum": ["ROW_COUNT_MISMATCH", "TICKET_IDS_MISMATCH", "CONTACT_VALUE_MISMATCH"]},
+            "context": {"type": "object"}
+          }
+        },
+        {
+          "properties": {
+            "status": {"const": "ERROR"},
+            "diagnostic": {"enum": ["CONNECTION_ERROR", "CONTEXT_ERROR"]},
+            "context": {"type": "null"},
+            "query_id": {"type": "null"}
+          }
+        },
+        {
+          "properties": {
+            "status": {"const": "ERROR"}, "diagnostic": {"const": "QUERY_ERROR"},
+            "context": {"type": "object"}
+          }
+        },
+        {"properties": {"status": {"const": "ERROR"}, "diagnostic": {"const": "INTERRUPTED"}}},
+        {
+          "properties": {
+            "status": {"const": "NOT_RUN"}, "diagnostic": {"type": "null"},
+            "context": {"type": "null"}, "query_id": {"type": "null"}
+          }
+        }
+      ],
+      "if": {"properties": {"context": {"type": "null"}}},
+      "then": {"properties": {"query_id": {"type": "null"}}}
+    }
+  }
+}
