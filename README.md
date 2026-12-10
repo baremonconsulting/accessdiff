@@ -94,6 +94,10 @@ The live workflows receive approved profile metadata from
 `ACCESSDIFF_PROFILE_TOML`, an encrypted secret scoped to each identity's
 protected GitHub environment. The environment also governs OIDC authentication.
 
+[Trusted Snowflake checks](docs/trusted-snowflake-ci.md) runs the approved
+reference suite, assembles sanitized reports for all required profiles and
+stores the result in Snowflake even when tests fail.
+
 ## Snowflake feasibility pilot
 
 Use **ACD-3 Snowflake pilot** from an approved commit on `main`. The two jobs
