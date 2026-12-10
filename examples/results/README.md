@@ -110,13 +110,13 @@ SQLite with a Snowflake syntax adapter.
 
 For a live proof, provide the lab operator's named connection from a
 private Snowflake `connections.toml`. Select the existing approved lab
-account. Give the operator the four test roles in the table above plus the
-owner role for installation as applicable. The verification uses separate
-primary-role sessions and disables secondary roles.
+account. Assign the three test roles in the table above to the test operator.
+The verification uses separate primary-role sessions with secondary roles disabled.
 
 ```sh
 python examples/results/check_storage.py \
-  --connections /path/to/private/connections.toml --connection lab-operator --expected-account EXAMPLE_ACCOUNT
+  --connections /path/to/private/connections.toml --connection lab-operator \
+  --expected-account EXAMPLE_ACCOUNT
 ```
 
 On an approved lab, add `--provision` to install the objects in the

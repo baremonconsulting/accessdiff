@@ -33,6 +33,12 @@ REQUIRED_PROFILE_COUNT, MISSING_PROFILE_COUNT, REQUIRED_TEST_COUNT,
 FINISHED_TEST_COUNT, PROFILE, PROFILE_REPORTED, TEST_ID, TEST_STATUS,
 DIAGNOSTIC, CONTEXT_VERIFIED, SECONDARY_ROLES_DISABLED, AGENT_ACTIVATED""".replace("\n", " ").split(", ")
 BASE_SQL = f"SELECT * FROM {RESULTS} WHERE RUN_ID = ? AND ATTEMPT = ? ORDER BY PROFILE, TEST_ID"
+REFERENCE_OUTCOMES = {
+    "pass": ("PASS", 0, ("PASS", "PASS", "PASS")),
+    "fail": ("FAIL", 0, ("FAIL", "FAIL", "PASS")),
+    "error": ("ERROR", 0, ("ERROR", "PASS", "PASS")),
+    "incomplete": ("INCOMPLETE", 2, ("NOT_RUN", "NOT_RUN", "PASS")),
+}
 
 
 class VerificationError(RuntimeError):
@@ -92,11 +98,10 @@ def rows(cursor, run_id, attempt=1):
 
 
 def verify_outcome(rows, status, missing, statuses):
-    require(len(rows) == len(statuses))
+    require(sorted(row[21] for row in rows) == sorted(statuses))
     require({row[11] for row in rows} == {status})
     require({row[12] for row in rows} == {status != "INCOMPLETE"})
     require({row[15] for row in rows} == {missing})
-    require({row[21] for row in rows} == set(statuses))
 
 
 def denied(cursor, sql, database_error, bindings=None):
@@ -135,11 +140,9 @@ def prove(connect, database_error, config, tag, label, account):
     print("PASS writer import, replay, rejection and grant boundary")
 
     with role_session(VIEWER) as viewer:
-        verify_outcome(rows(viewer, run_id), "PASS", 0, ["PASS"] * 3)
-        verify_outcome(rows(viewer, f"{label}-fail"), "FAIL", 0, ["FAIL", "PASS"])
-        verify_outcome(rows(viewer, f"{label}-error"), "ERROR", 0, ["ERROR", "PASS"])
+        for example, expected in REFERENCE_OUTCOMES.items():
+            verify_outcome(rows(viewer, f"{label}-{example}"), *expected)
         pending = rows(viewer, f"{label}-incomplete")
-        verify_outcome(pending, "INCOMPLETE", 2, ["PASS", "NOT_RUN"])
         require({row[18] for row in pending if not row[19]} == {"a_service", "b_service"})
         retry = rows(viewer, run_id, 2)
         verify_outcome(retry, "PASS", 0, ["PASS"] * 3)

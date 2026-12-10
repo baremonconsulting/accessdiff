@@ -8,6 +8,8 @@ import sqlite3
 import unittest
 from pathlib import Path
 
+from examples.results.check_storage import REFERENCE_OUTCOMES, VerificationError, verify_outcome
+
 ROOT = Path(__file__).resolve().parents[1]
 SQL = ROOT / "examples/results/sql"
 
@@ -103,7 +105,7 @@ class ReportStorageTests(unittest.TestCase):
                 report = reference(name)
                 self.assertEqual(self.post(report), "ACCEPTED")
                 actual = self.rows(report["run_id"])
-                self.assertEqual(len(actual), 3)
+                verify_outcome(actual, *REFERENCE_OUTCOMES[name])
                 for row, result in zip(actual, sorted(report["results"], key=lambda t: t["profile"]), strict=True):
                     self.assertEqual(row["RUN_STATUS"], report["status"])
                     self.assertEqual(bool(row["COMPLETE"]), report["complete"])
@@ -117,6 +119,14 @@ class ReportStorageTests(unittest.TestCase):
                     self.assertEqual(row["CONTEXT_REVISION"], report["revisions"]["context"])
                     self.assertEqual(row["AGENT_ACTIVATED"],
                                      result["context"]["agent_activated"] if result["context"] else None)
+
+    def test_live_verifier_checks_the_number_of_each_outcome(self):
+        report = reference("fail")
+        failed = next(row for row in report["results"] if row["status"] == "FAIL")
+        failed.update(status="PASS", diagnostic=None)
+        self.assertEqual(self.post(report), "ACCEPTED")
+        with self.assertRaises(VerificationError):
+            verify_outcome(self.rows(report["run_id"]), *REFERENCE_OUTCOMES["fail"])
 
     def test_checkpoint_shards_and_reordered_replays_leave_one_row_per_test(self):
         reference_report = reference("pass")
