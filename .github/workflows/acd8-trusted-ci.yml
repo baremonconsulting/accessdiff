@@ -1,0 +1,195 @@
+name: ACD-8 trusted Snowflake checks
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_revision:
+        description: Full, approved commit SHA on main
+        required: true
+        type: string
+      phase:
+        description: Approved scenario in the isolated lab
+        required: true
+        type: choice
+        options:
+          - baseline
+          - regression
+          - restored
+          - operational_error
+          - missing_profile
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  ACCESSDIFF_REFERENCE_PHASE: ${{ inputs.phase }}
+
+# The selected policy belongs to one shared synthetic fixture.
+concurrency:
+  group: accessdiff-reference-fixture
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify the dispatch target
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require the approved main revision
+        env:
+          EXPECTED_REVISION: ${{ inputs.expected_revision }}
+        run: |
+          if [[ "$GITHUB_REPOSITORY" != "baremonconsulting/accessdiff" || "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "Dispatch this workflow on the AccessDiff main branch." >&2
+            exit 1
+          fi
+          if [[ ! "$EXPECTED_REVISION" =~ ^[0-9a-f]{40}$ || "$EXPECTED_REVISION" != "$GITHUB_SHA" ]]; then
+            echo "The dispatch revision differs from the approved SHA." >&2
+            exit 1
+          fi
+          case "$ACCESSDIFF_REFERENCE_PHASE" in
+            baseline|regression|restored|operational_error|missing_profile) ;;
+            *) echo "Unsupported reference phase." >&2; exit 1 ;;
+          esac
+
+  profiles:
+    name: Check ${{ matrix.profile }}
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    environment: ${{ matrix.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: a_service
+            environment: acd4-a-service
+          - profile: a_agent
+            environment: acd4-a-agent
+          - profile: b_service
+            environment: acd4-b-service
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Check source identity and install the verifier
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python --version
+          sha256sum examples/reference/expectations-v1.yaml examples/reference/sql/data-v1.sql examples/reference/sql/policies/*.sql
+          env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+            python -m pip install .
+          env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+            python -m pip install --only-binary=:all: --require-hashes -r tests/requirements-acd3.txt -r tests/requirements-reference.txt
+      - name: Collect a sanitized result
+        env:
+          PROFILE: ${{ matrix.profile }}
+          ACCESSDIFF_PROFILE_TOML: ${{ secrets.ACCESSDIFF_PROFILE_TOML }}
+        run: |
+          if [[ "$ACCESSDIFF_REFERENCE_PHASE" == missing_profile && "$PROFILE" == a_agent ]]; then
+            echo "The missing-profile scenario omits a_agent."
+            exit 0
+          fi
+          umask 077
+          mkdir results
+          python -m examples.reference.ci_run collect "$PROFILE" results
+      - name: Archive the profile report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: acd8-profile-${{ matrix.profile }}-${{ github.run_attempt }}
+          path: |
+            results/report.json
+            results/exit-code.txt
+          if-no-files-found: ignore
+          retention-days: 7
+
+  assemble:
+    name: Assemble the result and check required profiles
+    needs: [verify, profiles]
+    if: ${{ always() && !cancelled() && needs.verify.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: read
+    outputs:
+      report_sha256: ${{ steps.result.outputs.report_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Check source identity and install the assembler
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python -m pip install .
+          python -m pip install --only-binary=:all: --require-hashes -r tests/requirements-reference.txt
+      - name: Download the available reports for this attempt
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          pattern: acd8-profile-*-${{ github.run_attempt }}
+          path: profiles
+      - name: Produce a sanitized summary even when a report is missing
+        id: result
+        run: |
+          umask 077
+          mkdir result
+          python -m examples.reference.ci_run assemble profiles result/report.json
+      - name: Archive the assembled report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: acd8-run-${{ github.run_attempt }}
+          path: result/report.json
+          if-no-files-found: error
+          retention-days: 14
+
+  persist:
+    name: Store the result in Snowflake
+    needs: assemble
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    environment: acd8-results-writer
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Check source identity and install the verifier
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python --version
+          sha256sum examples/reference/expectations-v1.yaml examples/reference/sql/data-v1.sql examples/reference/sql/policies/*.sql
+          env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+            python -m pip install .
+          env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+            python -m pip install --only-binary=:all: --require-hashes -r tests/requirements-acd3.txt -r tests/requirements-reference.txt
+      - name: Download the assembled report for this attempt
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: acd8-run-${{ github.run_attempt }}
+          path: result
+      - name: Submit the report and exit with the resulting status
+        env:
+          ACCESSDIFF_PROFILE_TOML: ${{ secrets.ACCESSDIFF_PROFILE_TOML }}
+          REPORT_SHA256: ${{ needs.assemble.outputs.report_sha256 }}
+        run: python -m examples.reference.ci_run persist result/report.json --sha256 "$REPORT_SHA256"

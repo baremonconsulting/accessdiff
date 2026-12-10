@@ -1,0 +1,241 @@
+"""Exercise the reference workflow with synthetic reports and limited connections."""
+
+import io
+import json
+import os
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import yaml
+
+from accessdiff.report import CaseResult
+from examples.reference import check_phase, ci_run
+
+ROOT = check_phase.FIXTURE.parents[1]
+INVOCATION = ci_run.Invocation("acd8-1234", 2, "f" * 40, "baseline")
+CASES = check_phase.load_suite(ci_run.SUITE)["tests"]
+
+
+def profile_toml(section, values):
+    fields = "\n".join(f"{key} = {json.dumps(value)}" for key, value in values.items())
+    return f"[profiles.{section}]\n{fields}\n"
+
+
+class TrustedWorkflowTests(unittest.TestCase):
+    def setUp(self):
+        work = TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.directory = Path(work.name)
+        self.reports = self.directory / "profiles"
+        self.report = self.directory / ci_run.REPORT_NAME
+        self.writer = {"account": "EXAMPLE_ORG-EXAMPLE_ACCOUNT", **ci_run.WRITER_SCOPE}
+
+    def write_shard(self, profile, result, invocation=INVOCATION, *, marker=True):
+        directory = self.reports / f"acd8-profile-{profile}-{invocation.attempt}"
+        directory.mkdir(parents=True)
+        report = invocation.report(directory / ci_run.REPORT_NAME, profile)
+        if result is not None:
+            report.results[CASES[profile]["id"], profile] = result
+        self.assertTrue(report.write())
+        if marker:
+            code = 2 if result is None else ci_run.EXIT_CODES[result.status]
+            (directory / ci_run.EXIT_NAME).write_text(f"{code}\n", encoding="utf-8")
+        return report.path
+
+    def fill_shards(self, invocation=INVOCATION, overrides=None):
+        for profile in CASES:
+            agent = profile == "a_agent"
+            result = (overrides or {}).get(profile, CaseResult("PASS", agent_activated=agent))
+            self.write_shard(profile, result, invocation)
+
+    def test_assembles_all_profiles_before_reporting_success(self):
+        self.fill_shards()
+        report, states = ci_run.assemble(INVOCATION, self.reports, self.report)
+        self.assertEqual(report["status"], "PASS")
+        self.assertEqual(report["attempt"], 2)
+        self.assertEqual(report["revisions"]["policy"], "team-visibility-v1")
+        self.assertTrue(report["complete"])
+        self.assertEqual(set(states.values()), {"RECEIVED"})
+        self.assertEqual(sorted(report["required_profiles"]), sorted(CASES))
+        self.assertTrue(all(case["query_id"] is None for case in report["results"]))
+        self.assertEqual(report, json.loads(self.report.read_text()))
+
+    def test_keeps_measured_failure_and_operational_error_distinct(self):
+        scenarios = [
+            ("regression", "FAIL", CaseResult("FAIL", "ROW_COUNT_MISMATCH", False)),
+            ("operational_error", "ERROR", CaseResult("ERROR", "CONTEXT_ERROR")),
+        ]
+        for number, (phase, outcome, result) in enumerate(scenarios, start=3):
+            with self.subTest(phase=phase):
+                invocation = ci_run.Invocation(INVOCATION.run_id, number, INVOCATION.revision, phase)
+                destination = self.directory / f"{phase}.json"
+                self.fill_shards(invocation, {"a_service": result})
+                report, states = ci_run.assemble(invocation, self.reports, destination)
+                self.assertEqual(report["status"], outcome)
+                self.assertTrue(report["complete"])
+                self.assertEqual(set(states.values()), {"RECEIVED"})
+                text = ci_run.render_summary(invocation, report, states)
+                self.assertIn(f"| a_service | RECEIVED | a_service_tickets | {outcome} | {result.diagnostic} |", text)
+                self.assertNotIn(self.writer["account"], text)
+                self.assertIsNotNone(report["revisions"]["policy"])
+                if phase == "regression":
+                    self.assertEqual(report["revisions"]["policy"], "omit-a-002-v1")
+
+    def test_no_current_report_marks_profile_missing_even_after_a_pass_on_an_earlier_attempt(self):
+        self.fill_shards(ci_run.Invocation(INVOCATION.run_id, 1, INVOCATION.revision, "baseline"))
+        self.write_shard("a_agent", CaseResult("PASS", agent_activated=True))
+        self.write_shard("a_service", CaseResult("PASS", agent_activated=False))
+        report, states = ci_run.assemble(INVOCATION, self.reports, self.report)
+        self.assertEqual(states["b_service"], "MISSING_REPORT")
+        self.assertEqual(report["status"], "INCOMPLETE")
+        self.assertIn("NOT_RUN", {case["status"] for case in report["results"]})
+
+    def test_all_missing_artifacts_still_save_a_report_with_the_complete_manifest(self):
+        report, states = ci_run.assemble(INVOCATION, self.reports, self.report)
+        self.assertEqual(set(states.values()), {"MISSING_REPORT"})
+        self.assertEqual(report["status"], "INCOMPLETE")
+        self.assertEqual(len(report["results"]), len(CASES))
+        self.assertTrue(self.report.exists())
+
+    def test_checkpoint_without_a_process_result_cannot_create_a_success(self):
+        self.write_shard("a_agent", CaseResult("PASS", agent_activated=True), marker=False)
+        self.write_shard("a_service", CaseResult("PASS", agent_activated=False))
+        self.write_shard("b_service", CaseResult("PASS", agent_activated=False))
+        report, states = ci_run.assemble(INVOCATION, self.reports, self.report)
+        self.assertEqual(states["a_agent"], "INTERRUPTED")
+        self.assertEqual(report["run_error"], "INTERRUPTED")
+        self.assertEqual(report["status"], "INCOMPLETE")
+        self.assertTrue(all(case["status"] == "PASS" for case in report["results"]))
+
+    def test_import_only_receives_verified_run_and_uses_the_bounded_writer(self):
+        self.fill_shards(overrides={"a_service": CaseResult("FAIL", "ROW_COUNT_MISMATCH", False)})
+        report, _ = ci_run.assemble(INVOCATION, self.reports, self.report)
+        self.assertEqual(report["status"], "FAIL")
+
+        access = Mock()
+        access.cursor.return_value = cursor = Mock()
+        cursor.execute.return_value.fetchone.return_value = ("ACCEPTED",)
+        snowflake = SimpleNamespace(connector=SimpleNamespace(connect=Mock(return_value=access)))
+        modules = {"snowflake": snowflake, "snowflake.connector": snowflake.connector}
+        with (
+            patch.dict("sys.modules", modules),
+            patch.dict(os.environ, {"ACCESSDIFF_PROFILE_TOML": profile_toml(ci_run.WRITER_PROFILE, self.writer)}),
+            patch.object(ci_run, "github_id_token", return_value="token") as oidc,
+            patch.object(ci_run, "verify_context", return_value="10.44.101") as context,
+            patch.object(ci_run, "version", return_value="5.3.0"),
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            self.assertEqual(ci_run.persist(INVOCATION, self.report), 1)
+        binding = cursor.execute.call_args.args[1]
+        self.assertEqual(cursor.execute.call_args.args[0], ci_run.IMPORT_SQL)
+        self.assertEqual(json.loads(binding[0]), report)
+        self.assertEqual(snowflake.connector.connect.call_args.kwargs["role"], ci_run.WRITER_SCOPE["role"])
+        oidc.assert_called_once_with(self.writer["account"])
+        context.assert_called_once_with(cursor, self.writer)
+        self.assertNotIn(self.writer["account"], output.getvalue())
+
+        altered = dict(report, visibility="internal")
+        self.report.write_text(json.dumps(altered), encoding="utf-8")
+        with patch.object(ci_run, "github_id_token") as oidc, self.assertRaises(ValueError):
+            ci_run.persist(INVOCATION, self.report)
+        oidc.assert_not_called()
+
+    def test_rejects_wrong_attempt_wrong_exit_marker_and_internal_artifacts(self):
+        profile = "a_agent"
+        path = self.write_shard(profile, CaseResult("PASS", agent_activated=True))
+        original = json.loads(path.read_text())
+        for field, value in [
+            ("attempt", 1), ("visibility", "internal"), ("tool", {"version": "0.1.0", "revision": "a" * 40}),
+        ]:
+            with self.subTest(field=field):
+                path.write_text(json.dumps({**original, field: value}), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    ci_run.read_report(INVOCATION.report(path, profile))
+        path.write_text(json.dumps(original), encoding="utf-8")
+        path.with_name(ci_run.EXIT_NAME).write_text("1\n", encoding="utf-8")
+        report, states = ci_run.assemble(INVOCATION, self.reports, self.report)
+        self.assertEqual(states[profile], "CONFIGURATION_ERROR")
+        self.assertEqual(report["status"], "INCOMPLETE")
+
+    def test_operational_error_exercises_context_verification_for_the_actual_login(self):
+        invocation = ci_run.Invocation(INVOCATION.run_id, 1, INVOCATION.revision, "operational_error")
+        reader = {
+            "account": self.writer["account"],
+            "user": check_phase.IDENTITIES["a_service"][0],
+            "user_type": "SERVICE",
+            **check_phase.SCOPE,
+        }
+        connection = Mock()
+        service_cursor = connection.cursor.return_value
+        service_cursor.execute.return_value.fetchone.return_value = (
+            reader["account"], reader["user"], reader["role"], '{"roles":"","value":""}',
+            reader["warehouse"], reader["database"], reader["schema"], False, "10.44.101",
+        )
+        with (
+            patch.dict(os.environ, {"ACCESSDIFF_PROFILE_TOML": profile_toml("a_service", reader)}),
+            patch("accessdiff.suite.connect_profile", return_value=connection) as login,
+            redirect_stderr(io.StringIO()),
+            redirect_stdout(io.StringIO()),
+        ):
+            code = ci_run.collect(invocation, "a_service", self.directory)
+        self.assertEqual(code, 2)
+        _, connected, _, _ = login.call_args.args
+        self.assertEqual(connected["user"], reader["user"])
+        self.assertEqual((self.directory / ci_run.EXIT_NAME).read_text(), "2\n")
+        report = ci_run.read_report(invocation.report(self.report, "a_service"))
+        case = report.results[CASES["a_service"]["id"], "a_service"]
+        self.assertEqual((case.status, case.diagnostic), ("ERROR", "CONTEXT_ERROR"))
+        self.assertEqual(service_cursor.execute.call_count, 2)
+
+    def test_persist_checks_archived_payload_before_opening_a_connection(self):
+        env = {
+            "GITHUB_RUN_ID": "1234", "GITHUB_RUN_ATTEMPT": "2",
+            "GITHUB_SHA": INVOCATION.revision, "ACCESSDIFF_REFERENCE_PHASE": "baseline",
+        }
+        self.reports.mkdir()
+        output = self.directory / "outputs"
+        summary = self.directory / "summary"
+        self.fill_shards()
+        with (
+            patch.dict(os.environ, {**env, "GITHUB_OUTPUT": str(output), "GITHUB_STEP_SUMMARY": str(summary)}),
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(ci_run.main(["assemble", str(self.reports), str(self.report)]), 0)
+        digest = output.read_text().strip().removeprefix("report_sha256=")
+        self.assertIn("— PASS", summary.read_text())
+        self.assertEqual(digest, ci_run.report_digest(self.report))
+        with (
+            patch.dict(os.environ, env),
+            patch.object(ci_run, "persist", return_value=0) as writer,
+            redirect_stderr(io.StringIO()),
+        ):
+            args = ["persist", str(self.report), "--sha256", digest]
+            self.assertEqual(ci_run.main(args), 0)
+            writer.assert_called_once_with(INVOCATION, self.report)
+            self.report.write_text('{"substituted": true}')
+            self.assertEqual(ci_run.main(args), 2)
+            writer.assert_called_once()
+
+    def test_public_and_live_jobs_have_disjoint_access(self):
+        workflows = ROOT / ".github/workflows"
+        public = yaml.load((workflows / "public-checks.yml").read_text(), Loader=yaml.BaseLoader)
+        live = yaml.load((workflows / "acd8-trusted-ci.yml").read_text(), Loader=yaml.BaseLoader)
+        self.assertIn("pull_request", public["on"])
+        self.assertEqual(public["permissions"], {"contents": "read"})
+        for job in public["jobs"].values():
+            self.assertNotIn("environment", job)
+            self.assertNotIn("id-token", job.get("permissions", {}))
+        self.assertEqual(set(live["on"]), {"workflow_dispatch"})
+        self.assertEqual(live["permissions"], {})
+        self.assertEqual(live["jobs"]["assemble"]["permissions"], {"contents": "read"})
+        self.assertEqual(live["jobs"]["profiles"]["needs"], "verify")
+        self.assertEqual(live["jobs"]["persist"]["environment"], "acd8-results-writer")
+        self.assertEqual(live["jobs"]["persist"]["needs"], "assemble")
+
+
+if __name__ == "__main__":
+    unittest.main()
