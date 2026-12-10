@@ -1,0 +1,37 @@
+schema_version: 1
+revisions:
+  data: data-v1
+  expectations: expectations-v1
+  baseline_policy: team-visibility-v1
+controlled_regression:
+  policy: omit-a-002-v1
+  missing_ticket: A-002
+  affected_profiles: [a_service, a_agent]
+tests:
+  - id: a_service_tickets
+    profile: a_service
+    query: queries/visible-tickets.sql
+    expect:
+      count: 2
+      ticket_ids: [A-001, A-002]
+      contacts:
+        A-001: synthetic-a-one
+        A-002: synthetic-a-two
+  - id: a_agent_tickets
+    profile: a_agent
+    query: queries/visible-tickets.sql
+    expect:
+      count: 2
+      ticket_ids: [A-001, A-002]
+      contacts:
+        A-001: "***MASKED***"
+        A-002: "***MASKED***"
+  - id: b_service_tickets
+    profile: b_service
+    query: queries/visible-tickets.sql
+    expect:
+      count: 2
+      ticket_ids: [B-001, B-002]
+      contacts:
+        B-001: synthetic-b-one
+        B-002: synthetic-b-two

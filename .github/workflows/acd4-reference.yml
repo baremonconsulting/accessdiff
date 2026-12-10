@@ -1,0 +1,87 @@
+name: ACD-4 Snowflake reference fixture
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_revision:
+        description: Full, approved commit SHA on main
+        required: true
+        type: string
+      phase:
+        description: Phase prepared in the isolated lab
+        required: true
+        type: choice
+        options:
+          - baseline
+          - regression
+          - restored
+
+permissions: {}
+
+jobs:
+  verify:
+    name: Verify the dispatch target
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require the approved main revision
+        env:
+          EXPECTED_REVISION: ${{ inputs.expected_revision }}
+          REFERENCE_PHASE: ${{ inputs.phase }}
+        run: |
+          if [[ "$GITHUB_REPOSITORY" != "baremonconsulting/accessdiff" || "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "Dispatch this workflow on the AccessDiff main branch." >&2
+            exit 1
+          fi
+          if [[ ! "$EXPECTED_REVISION" =~ ^[0-9a-f]{40}$ || "$EXPECTED_REVISION" != "$GITHUB_SHA" ]]; then
+            echo "The dispatch revision differs from the approved SHA." >&2
+            exit 1
+          fi
+          case "$REFERENCE_PHASE" in
+            baseline|regression|restored) ;;
+            *) echo "Unsupported reference phase." >&2; exit 1 ;;
+          esac
+          printf 'Approved revision %s, phase %s\n' "$GITHUB_SHA" "$REFERENCE_PHASE"
+
+  profiles:
+    name: Check ${{ matrix.profile }}
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    environment: ${{ matrix.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: a_service
+            environment: acd4-a-service
+          - profile: a_agent
+            environment: acd4-a-agent
+          - profile: b_service
+            environment: acd4-b-service
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Check source identity and install the verifier
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python --version
+          sha256sum examples/reference/expectations-v1.yaml examples/reference/sql/data-v1.sql examples/reference/sql/policies/*.sql
+          env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+            python -m pip install .
+          env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+            python -m pip install --only-binary=:all: --require-hashes -r tests/requirements-acd3.txt -r tests/requirements-reference.txt
+      - name: Verify the reference session and ticket results
+        env:
+          ACCESSDIFF_REFERENCE_PROFILE: ${{ matrix.profile }}
+          ACCESSDIFF_REFERENCE_PHASE: ${{ inputs.phase }}
+          ACCESSDIFF_PROFILE_TOML: ${{ secrets.ACCESSDIFF_PROFILE_TOML }}
+        run: python examples/reference/check_phase.py
