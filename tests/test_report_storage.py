@@ -7,8 +7,9 @@ import re
 import sqlite3
 import unittest
 from pathlib import Path
+from unittest.mock import Mock
 
-from examples.results.check_storage import REFERENCE_OUTCOMES, VerificationError, verify_outcome
+from examples.results.check_storage import REFERENCE_OUTCOMES, VerificationError, denied, verify_outcome
 
 ROOT = Path(__file__).resolve().parents[1]
 SQL = ROOT / "examples/results/sql"
@@ -74,6 +75,30 @@ class LocalSession:
         statement = statement.replace("TO_NUMBER(?, 38, 0)", "CAST(? AS INTEGER)")
         statement = statement.replace("PARSE_JSON(?)", "json(?)")
         return self.database.execute(statement, binds).fetchall()
+
+
+class AccessCheckTests(unittest.TestCase):
+    def test_denial_requires_a_privilege_or_object_visibility_error(self):
+        class SnowflakeError(Exception):
+            def __init__(self, number, state):
+                self.errno = number
+                self.sqlstate = state
+
+        for number, state in ((2003, "02000"), (2003, "42S02"), (3001, "42501"), (2141, "42601")):
+            with self.subTest(state=state):
+                cursor = Mock()
+                cursor.execute.side_effect = SnowflakeError(number, state)
+                denied(cursor, "SELECT 1", SnowflakeError)
+
+        for number, state in ((1003, "42000"), (606, "57P03"), (250001, "08001")):
+            with self.subTest(state=state):
+                cursor = Mock()
+                cursor.execute.side_effect = SnowflakeError(number, state)
+                with self.assertRaises(VerificationError):
+                    denied(cursor, "SELECT 1", SnowflakeError)
+
+        with self.assertRaises(VerificationError):
+            denied(Mock(), "SELECT 1", SnowflakeError)
 
 
 class ReportStorageTests(unittest.TestCase):

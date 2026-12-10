@@ -108,8 +108,14 @@ def denied(cursor, sql, database_error, bindings=None):
     try:
         cursor.execute(sql, bindings)
     except database_error as error:
-        # Provisioning and the positive tests prove these objects exist.
-        require(str(error.sqlstate) in ("42501", "42000", "42S02", "42P01"))
+        # Positive checks through authorized roles establish object existence.
+        # Snowflake may hide the object from a role without USAGE or SELECT.
+        require(error.sqlstate == "42501" or (error.errno, error.sqlstate) in {
+            (2003, "02000"),
+            (2003, "42S02"),
+            (2043, "02000"),
+            (2141, "42601"),
+        })
     else:
         raise VerificationError
 
