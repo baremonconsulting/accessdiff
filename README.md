@@ -74,6 +74,10 @@ alongside the text output. The report records each test's status, fixture
 revisions, verified context flags and coverage of the suite's required profiles.
 The contract includes [synthetic examples](examples/reports) for all run outcomes.
 
+To store sanitized reports in Snowflake, install the [versioned result store](examples/results/README.md).
+It provides a dedicated import procedure and a read-only projection of
+runs, attempts, required profiles and test outcomes.
+
 ## GitHub Actions
 
 **Public checks** install the package, run the tests and check the synthetic
