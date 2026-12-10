@@ -1,0 +1,129 @@
+# Snowflake result storage v1
+
+The result store consumes the [ACD-6 JSON report](../../docs/run-report-v1.md) and
+provides `RESULTS_V1` for the application. It needs a Snowflake warehouse and
+standard tables. The importer is a Python 3.12 owner-rights procedure using the
+Snowpark package provided by Snowflake.
+
+## Install in the synthetic lab
+
+Use a disposable Snowflake account or schema. The scripts below use the
+[ACD-4 lab](../reference/README.md) warehouse and keep the result objects
+in a separate transient database.
+
+1. Run [00-provision-lab.sql](sql/00-provision-lab.sql) as the lab administrator.
+   It creates the dedicated database, schema and three result roles. Provide
+   the existing fixture warehouse `ACCESSDIFF_ACD4_WH`.
+2. Connect as `ACCESSDIFF_ACD7_OWNER`, select that warehouse and run
+   `USE SCHEMA ACCESSDIFF_ACD7.REPORTING`. Run [10-report-artifacts-v1.sql](sql/10-report-artifacts-v1.sql),
+   [20-ingest-report-v1.sql](sql/20-ingest-report-v1.sql),
+   [30-results-v1.sql](sql/30-results-v1.sql), then [40-grant-lab.sql](sql/40-grant-lab.sql).
+   Provision once in a new namespace. The create statements stop on existing
+   names.
+3. Assign the dedicated roles to approved identities. The fixture reader
+   reads the synthetic source. The result writer can call one import
+   procedure. The result viewer can select the secure view. Each runtime role
+   needs usage of its parent database, schema and warehouse. Keep the roles
+   separate and the result object owner out of runtime sessions.
+
+| Role | Granted access |
+| --- | --- |
+| `ACCESSDIFF_ACD4_READER` | Read the policy-protected fixture. |
+| `ACCESSDIFF_ACD7_WRITER` | Call `INGEST_RUN_REPORT_V1(VARCHAR)`. |
+| `ACCESSDIFF_ACD7_VIEWER` | Select `RESULTS_V1`. |
+
+For a deployment-specific namespace, install the three versioned result
+scripts (10, 20 and 30) under its owner using the selected target schema,
+then grant only the respective usage and select privileges from the
+[lab grant script](sql/40-grant-lab.sql) to the deployment roles.
+
+## Import
+
+Call `INGEST_RUN_REPORT_V1` using one bound string argument containing a
+sanitized v1 JSON report. With the Snowflake Python connector configured
+with `paramstyle="qmark"` and the writer role:
+
+```python
+from pathlib import Path
+
+payload = Path("report.json").read_text(encoding="utf-8")
+status, = cursor.execute(
+    "CALL ACCESSDIFF_ACD7.REPORTING.INGEST_RUN_REPORT_V1(?)", (payload,)
+).fetchone()
+if status != "ACCEPTED":
+    raise ValueError("AccessDiff report was rejected")
+```
+
+The procedure validates the report and binds the normalized data in one insert.
+`ACCEPTED` means the artifact is available to the result reducer, even for
+a replay or a failing test. `INVALID_REPORT` means nothing was written.
+Unknown versions, internal reports, raw fields, unsupported diagnostics and
+inconsistent manifests are rejected. Use reports generated with non-sensitive
+run IDs, test IDs, profile aliases and revision labels.
+The attempt counter is a positive Snowflake `NUMBER(38, 0)`.
+
+Identical receipts usually share one storage row. Simultaneous imports can
+leave identical receipts in the private table. The view folds them together
+and has one result per test key regardless of import order or replay.
+An importer can safely retry if the outcome of its call is unknown. Use a new
+attempt number to record a new execution. Keep `run_id` stable across attempts.
+
+## Read the result view
+
+```sql
+SELECT RUN_ID, ATTEMPT, PREVIOUS_ATTEMPT, RUN_STATUS,
+       PROFILE, PROFILE_REPORTED, TEST_ID, TEST_STATUS, DIAGNOSTIC
+FROM ACCESSDIFF_ACD7.REPORTING.RESULTS_V1
+ORDER BY RUN_ID, ATTEMPT, PROFILE, TEST_ID;
+```
+
+- The run key is `(RUN_ID, ATTEMPT)`. A test row adds `(PROFILE, TEST_ID)`.
+  Run-level columns repeat on each test row. With no valid manifest, the
+  view shows a single attempt row with null test identity and coverage
+  counts, so the attempt remains visible.
+- `PREVIOUS_ATTEMPT` identifies the previous stored attempt under the same
+  run ID, or SQL null. A gap in attempt numbers is valid.
+- `RUN_STATUS` is `PASS`, `FAIL`, `ERROR` or `INCOMPLETE`. Complete runs
+  use error precedence over mismatches. Missing results, conflicting
+  evidence and run-level failures keep the attempt incomplete.
+- `PROFILE_REPORTED` is true if a report explicitly selected the profile
+  or a test for that profile was attempted. A missing required profile
+  has false for this flag and its test statuses are `NOT_RUN`.
+  `FINISHED_TEST_COUNT` counts terminal, unambiguous results. A received
+  profile can still contain an unfinished test.
+- Independently produced reports contribute to one attempt when the
+  tool, revisions and entire planned test manifest agree. A plan conflict
+  produces `PLAN_CONFLICT` and an attempt-only row. Conflicting terminal
+  results for the same test give `CONFLICT` with run diagnostic
+  `RESULT_CONFLICT`. Keep both conflicting receipts and issue a new attempt.
+- The projection has only run and test identifiers, the approved provenance
+  fields, completion and diagnostic codes, and the verified context flags.
+  It exposes no private artifact table, JSON payload or query IDs.
+  Unset flags and labels use SQL null.
+
+## Verification
+
+Run the offline suite from the repository root with the pinned fixture
+dependencies described in the [main README](../../README.md). The storage
+tests execute the procedure's Python handler and the result reduction in
+SQLite with a Snowflake syntax adapter.
+
+For a live proof, provide the lab operator's named connection from a
+private Snowflake `connections.toml`. Select the existing approved lab
+account. Assign the three test roles in the table above to the test operator.
+The verification uses separate primary-role sessions with secondary roles disabled.
+
+```sh
+python examples/results/check_storage.py \
+  --connections /path/to/private/connections.toml --connection lab-operator \
+  --expected-account EXAMPLE_ACCOUNT
+```
+
+On an approved lab, add `--provision` to install the objects in the
+reserved namespace as `ACCOUNTADMIN`. Then make the writer, viewer and
+fixture reader roles available to the test operator and run the command
+without the provisioning flag. The output records a synthetic verification
+run ID and the outcome of each check. The live proof covers sequential replays, concurrent
+profile submissions, previous-attempt linkage, incomplete and failing runs
+and access using each limited role. It inserts only reports derived from the
+ACD-6 synthetic examples. Repeated proof executions use a new run ID.
