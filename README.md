@@ -7,12 +7,14 @@ profiles for ordinary service and agentic SQL sessions.
 ## Run locally
 
 Use Python 3.12 with venv and pip support. The build backend is pinned in `pyproject.toml`, and the CLI
-has no runtime dependencies.
+has no runtime dependencies. The reference-fixture tests use a pinned PyYAML
+wheel for CPython 3.12.
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install .
+python -m pip install --only-binary=:all: --require-hashes -r tests/requirements-reference.txt
 accessdiff check-profiles examples/profiles.toml
 python -m unittest discover -s tests -v
 ```
@@ -54,3 +56,8 @@ through that session. The service profile must see the reference contact value,
 and the agent profile must see the exact mask. GitHub logs report the result and
 tool versions. A query tag based on the run ID, attempt and profile lets the
 administrator obtain query IDs in Snowflake for the internal test record.
+
+## Reference fixture
+
+The [ACD-4 reference fixture](examples/reference/README.md) defines versioned
+synthetic tickets, expected access results and a controlled policy change.
