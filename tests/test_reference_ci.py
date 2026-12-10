@@ -261,6 +261,15 @@ class TrustedWorkflowTests(unittest.TestCase):
             self.assertEqual(ci_run.main(args), 2)
             writer.assert_called_once()
 
+    def test_writer_oidc_subject_uses_immutable_repository_ids(self):
+        workflow = ROOT / ".github/workflows/acd8-trusted-ci.yml"
+        jobs = yaml.load(workflow.read_text(), Loader=yaml.BaseLoader)["jobs"]
+        environment = jobs["persist"]["environment"]
+        expected_subject = "repo:baremonconsulting@263133107/accessdiff@1490453653:environment:" + environment
+        setup = (ROOT / "examples/results/ci-writer.sql").read_text()
+        self.assertIn(f"SUBJECT = ''{expected_subject}''", setup)
+        self.assertIn(expected_subject, (ROOT / "docs/trusted-snowflake-ci.md").read_text())
+
     def test_public_and_live_jobs_have_disjoint_access(self):
         workflows = ROOT / ".github/workflows"
         public = yaml.load((workflows / "public-checks.yml").read_text(), Loader=yaml.BaseLoader)

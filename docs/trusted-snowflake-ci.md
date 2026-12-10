@@ -17,8 +17,10 @@ fixture profiles. Each runs the tests for its own Snowflake user.
 | `b_service` | `acd4-b-service` | `ACCESSDIFF_ACD4_READER` |
 | `results_writer` | `acd8-results-writer` | `ACCESSDIFF_ACD7_WRITER` |
 
-The result job uses a dedicated `SERVICE` user bound to the OIDC subject
-`repo:baremonconsulting/accessdiff:environment:acd8-results-writer`. Configure
+The result job uses a dedicated `SERVICE` user bound to the immutable OIDC
+subject, which includes the GitHub owner and repository IDs.
+`repo:baremonconsulting@263133107/accessdiff@1490453653:environment:acd8-results-writer`.
+Configure
 the environment to allow only the `main` branch. In the isolated lab, an
 administrator sets up the [versioned result store](../examples/results/README.md)
 and creates the writer from

@@ -22,7 +22,7 @@ BEGIN
     WORKLOAD_IDENTITY = (
       TYPE = OIDC
       ISSUER = ''https://token.actions.githubusercontent.com''
-      SUBJECT = ''repo:baremonconsulting/accessdiff:environment:acd8-results-writer''
+      SUBJECT = ''repo:baremonconsulting@263133107/accessdiff@1490453653:environment:acd8-results-writer''
       OIDC_AUDIENCE_LIST = (''https://' || audience || '.snowflakecomputing.com'')
     )
     DEFAULT_ROLE = ''ACCESSDIFF_ACD7_WRITER''
