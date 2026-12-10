@@ -15,6 +15,10 @@ on:
           - baseline
           - regression
           - restored
+      verify_cli:
+        description: Also verify the exit status of the AccessDiff test command
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -85,3 +89,30 @@ jobs:
           ACCESSDIFF_REFERENCE_PHASE: ${{ inputs.phase }}
           ACCESSDIFF_PROFILE_TOML: ${{ secrets.ACCESSDIFF_PROFILE_TOML }}
         run: python examples/reference/check_phase.py
+      - name: Verify the AccessDiff test command
+        if: inputs.verify_cli
+        env:
+          REFERENCE_PROFILE: ${{ matrix.profile }}
+          REFERENCE_PHASE: ${{ inputs.phase }}
+          ACCESSDIFF_PROFILE_TOML: ${{ secrets.ACCESSDIFF_PROFILE_TOML }}
+        run: |
+          umask 077
+          profile_file=$(mktemp)
+          trap 'rm -f -- "$profile_file"' EXIT
+          printf '%s' "$ACCESSDIFF_PROFILE_TOML" > "$profile_file"
+          unset ACCESSDIFF_PROFILE_TOML
+
+          expected=0
+          outcome=PASS
+          if [[ "$REFERENCE_PHASE" == regression && "$REFERENCE_PROFILE" != b_service ]]; then
+            expected=1
+            outcome=FAIL
+          fi
+          status=0
+          output=$(accessdiff test examples/reference/expectations-v1.yaml \
+            --profiles "$profile_file" --profile "$REFERENCE_PROFILE" \
+            --query-tag "ACD5:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT:$REFERENCE_PHASE") || status=$?
+          printf '%s\n' "$output"
+          printf 'AccessDiff CLI exit status %s (expected %s)\n' "$status" "$expected"
+          test "$status" -eq "$expected"
+          grep -Eq "^$outcome ${REFERENCE_PROFILE}_tickets( — .+)?$" <<< "$output"

@@ -85,8 +85,11 @@ def github_id_token(account: str) -> str:
     return token
 
 
-def secondary_roles_disabled(raw: str) -> bool:
-    roles = json.loads(raw)
+def secondary_roles_disabled(raw: str | None) -> bool:
+    try:
+        roles = json.loads(raw)
+    except (TypeError, ValueError):
+        return False
     return (
         isinstance(roles, dict)
         and roles.get("roles") in ("", [])
@@ -94,8 +97,8 @@ def secondary_roles_disabled(raw: str) -> bool:
     )
 
 
-def verify_session(cursor, profile: dict[str, str]) -> str:
-    """Check execution context and the fixture using the same Snowflake cursor."""
+def verify_context(cursor, profile: dict[str, str]) -> str:
+    """Disable secondary roles and verify the actual context on this cursor."""
     cursor.execute("USE SECONDARY ROLES NONE")
     context = cursor.execute(CONTEXT_SQL).fetchone()
     if context is None:
@@ -115,9 +118,15 @@ def verify_session(cursor, profile: dict[str, str]) -> str:
     if not isinstance(version, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,3}", version):
         raise ContextError("missing or unexpected Snowflake server version")
 
+    return version
+
+
+def verify_session(cursor, profile: dict[str, str]) -> str:
+    """Check the context and the pilot ticket using the same Snowflake cursor."""
+    version = verify_context(cursor, profile)
     table = f"{profile['database']}.{profile['schema']}.{TICKET_TABLE}"
     rows = cursor.execute(TICKET_SQL, (table, TICKET_ID)).fetchall()
-    expected_value = MASKED_VALUE if expected_agent else REFERENCE_VALUE
+    expected_value = MASKED_VALUE if profile["user_type"] == "SERVICE_AGENT" else REFERENCE_VALUE
     if rows != [(TICKET_ID, expected_value)]:
         raise TicketMismatch("the ticket row or visible contact value differs from the exact expectation")
     return version
