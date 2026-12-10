@@ -13,7 +13,7 @@ from pathlib import Path
 import yaml
 
 from accessdiff.cli import validate_profiles
-from accessdiff.pilot import CONTEXT_SQL, ContextError, github_id_token, secondary_roles_disabled
+from accessdiff.pilot import CONTEXT_SQL, ContextError, github_id_token, verify_context
 
 FIXTURE = Path(__file__).resolve().parent
 SCOPE = {
@@ -102,20 +102,7 @@ def select_profile(document: str, name: str) -> dict[str, str]:
 
 
 def observe(cursor, profile: dict[str, str], query: str) -> tuple[str, list]:
-    cursor.execute("USE SECONDARY ROLES NONE")
-    context = cursor.execute(CONTEXT_SQL).fetchone()
-    if context is None:
-        raise ContextError("Snowflake returned no session context")
-    account, user, role, secondary, warehouse, database, schema, agent, version = context
-    if (account, user, role, warehouse, database, schema) != (
-        profile["account"], profile["user"], profile["role"], profile["warehouse"],
-        profile["database"], profile["schema"],
-    ):
-        raise ContextError("unexpected Snowflake session context")
-    if not secondary_roles_disabled(secondary) or agent is not (profile["user_type"] == "SERVICE_AGENT"):
-        raise ContextError("unexpected secondary roles or agent flag")
-    if not isinstance(version, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,3}", version):
-        raise ContextError("missing or unexpected Snowflake server version")
+    version = verify_context(cursor, profile)
     return version, cursor.execute(query).fetchall()
 
 

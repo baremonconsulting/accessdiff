@@ -1,14 +1,13 @@
 # AccessDiff
 
-AccessDiff is a project for regression testing data access in Snowflake. This
-initial baseline installs a Python CLI and checks the shape of fictitious
-profiles for ordinary service and agentic SQL sessions.
+AccessDiff tests data access in Snowflake. It compares visible tickets and
+masked values with versioned expectations in independently verified ordinary
+service and agentic SQL sessions.
 
 ## Run locally
 
-Use Python 3.12 with venv and pip support. The build backend is pinned in `pyproject.toml`, and the CLI
-has no runtime dependencies. The reference-fixture tests use a pinned PyYAML
-wheel for CPython 3.12.
+Use Python 3.12 with venv and pip support. `check-profiles` uses the standard
+library. The offline test suite uses a pinned PyYAML wheel for CPython 3.12.
 
 ```bash
 python3.12 -m venv .venv
@@ -24,6 +23,52 @@ The example uses a common role and separate identities. Each entry supplies
 The command checks these fields locally. It prints a count on success and exits
 with status 2 when the file is unreadable or invalid.
 
+## Test a Snowflake access suite
+
+Install the dependencies for live tests with `python -m pip install '.[test]'`.
+Use independently provisioned Snowflake users with restricted reader roles.
+Copy the [example profile shape](examples/profiles.toml) into a private
+`profiles.toml`, using the exact session identifiers returned by Snowflake.
+Account names use the uppercase `ORGANIZATION-ACCOUNT` form. For local key-pair
+authentication, put each connection in its own named section of a private
+Snowflake `connections.toml`, with the same alias as the corresponding
+`profiles.toml` entry.
+
+```bash
+accessdiff test suite-v1.yaml --profiles profiles.toml --connections connections.toml
+```
+
+Without `--connections`, the command uses GitHub OIDC and Snowflake workload
+identity federation. The [reference fixture](examples/reference/README.md)
+uses protected GitHub environments with one profile per job. Each job specifies
+`--profile` to run all cases for that profile. Omit the option for a suite-wide
+result. `--query-tag` sets an optional prefix to help find the resulting
+Snowflake queries in internal evidence.
+
+A version 1 YAML suite declares `schema_version: 1`, `revisions` (`data`,
+`expectations` and `baseline_policy`) and a non-empty list of `tests`. Use the
+[versioned fixture suite](examples/reference/expectations-v1.yaml) as an example.
+Each test has a unique ID, a profile alias, a relative SQL file under the suite
+directory and an expectation with an exact row count, unique ticket IDs and the
+expected contact for each ID. IDs and aliases use lowercase letters, digits,
+underscores and hyphens, starting with a letter or digit. The optional
+`required_profiles` list must cover exactly the profiles used by the tests.
+The fixture's optional `controlled_regression` describes a planned policy
+change. The test command always compares to the versioned expected rows.
+
+Use reviewed queries with a single `SELECT` or `WITH` statement returning
+two columns in order, ticket ID and contact. AccessDiff validates the suite
+and required profiles before connecting. For each case, it disables secondary
+roles, checks the account, user, primary role, warehouse, database, schema and
+agent flag, then queries on that verified connection. It compares exact values,
+including masking strings, and prints the test ID and outcome without row data.
+
+| Exit status | Outcome |
+| --- | --- |
+| `0` | `PASS` for all requested cases. |
+| `1` | `FAIL` for at least one result from a verified context. |
+| `2` | `ERROR` in configuration, connection, context, query or run completion. This takes precedence over a mismatch. |
+
 ## GitHub Actions
 
 **Public checks** install the package, run the tests and check the synthetic
@@ -36,11 +81,9 @@ that revision and records the verified SHA and Python version in the run log.
 Both workflows use the example profiles, run without a Snowflake connection,
 and grant the workflow token read access to repository contents.
 
-For the later live pilot, each approved profile will come from
-`ACCESSDIFF_PROFILE_TOML`, an encrypted secret scoped to that identity's
-protected GitHub environment. Store connection metadata in the profile.
-Configure authentication separately within the environment. The bootstrap
-workflows use no Snowflake profiles or credentials from the environment.
+The live workflows receive approved profile metadata from
+`ACCESSDIFF_PROFILE_TOML`, an encrypted secret scoped to each identity's
+protected GitHub environment. The environment also governs OIDC authentication.
 
 ## Snowflake feasibility pilot
 

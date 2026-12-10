@@ -86,6 +86,13 @@ matched phase also records the row count and SHA-256 of the observed result.
 The reader
 profile holds table access only for the policy-protected fixture.
 
+Set `verify_cli` when dispatching a phase to also exercise the installed
+`accessdiff test` command with the same reference suite and profiles. Its
+expected exit status is `0` for every baseline and restored profile and
+`1` for the two A profiles during the controlled regression. The B profile
+still exits `0`. The CLI sessions use the tag
+`ACD5:<github-run-id>:<attempt>:<phase>:<profile>`.
+
 Run [90-cleanup.sql](sql/90-cleanup.sql) as the fixture owner after collecting
 evidence. It checks the reserved schema and table markers and drops the four
 named fixture objects. The marked schema, roles, warehouse and identities are

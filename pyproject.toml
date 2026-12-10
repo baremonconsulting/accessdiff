@@ -10,6 +10,9 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = []
 
+[project.optional-dependencies]
+test = ["PyYAML==6.0.4", "snowflake-connector-python==5.3.0"]
+
 [project.scripts]
 accessdiff = "accessdiff.cli:main"
 

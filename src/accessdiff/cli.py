@@ -1,4 +1,4 @@
-"""Check the shape of local Snowflake profile definitions."""
+"""Command-line entry points for AccessDiff."""
 
 import argparse
 import sys
@@ -32,10 +32,27 @@ def count_profiles(path: Path) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="accessdiff")
-    commands = parser.add_subparsers(required=True)
+    commands = parser.add_subparsers(dest="command", required=True)
     check = commands.add_parser("check-profiles", help="check the shape of a profile file locally")
     check.add_argument("path", type=Path, help="path to a TOML profile file")
+    test = commands.add_parser("test", help="run a versioned suite in Snowflake")
+    test.add_argument("suite", type=Path, help="path to a versioned YAML suite")
+    test.add_argument("--profiles", type=Path, required=True, help="path to a TOML profile file")
+    test.add_argument("--profile", help="run one profile's tests, for isolated CI jobs")
+    test.add_argument("--connections", type=Path, help="use separately configured Snowflake connections")
+    test.add_argument("--query-tag", help="tag the Snowflake session for internal evidence")
     args = parser.parse_args(argv)
+
+    if args.command == "test":
+        try:
+            from accessdiff.suite import run
+        except ModuleNotFoundError as error:
+            if error.name != "yaml":
+                raise
+            print("ERROR configuration — install accessdiff[test] to run a suite", file=sys.stderr)
+            return 2
+
+        return run(args.suite, args.profiles, args.profile, args.connections, args.query_tag)
 
     try:
         count = count_profiles(args.path)
