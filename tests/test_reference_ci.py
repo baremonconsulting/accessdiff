@@ -191,6 +191,47 @@ class TrustedWorkflowTests(unittest.TestCase):
         self.assertEqual((case.status, case.diagnostic), ("ERROR", "CONTEXT_ERROR"))
         self.assertEqual(service_cursor.execute.call_count, 2)
 
+    def test_writer_failure_reports_a_fixed_phase_and_codes_without_raw_provider_text(self):
+        class LoginError(RuntimeError):
+            errno = 390401
+            sqlstate = "08001"
+
+        self.fill_shards()
+        ci_run.assemble(INVOCATION, self.reports, self.report)
+        env = {
+            "GITHUB_RUN_ID": "1234", "GITHUB_RUN_ATTEMPT": "2",
+            "GITHUB_SHA": INVOCATION.revision, "ACCESSDIFF_REFERENCE_PHASE": "baseline",
+            "ACCESSDIFF_PROFILE_TOML": profile_toml(ci_run.WRITER_PROFILE, self.writer),
+        }
+        args = ["persist", str(self.report), "--sha256", ci_run.report_digest(self.report)]
+        failure = LoginError("RAW PROVIDER DETAIL EXAMPLE_ACCOUNT")
+        cursor = Mock()
+        connection = Mock()
+        connection.cursor.return_value = cursor
+        connect = Mock(side_effect=failure)
+        snowflake = SimpleNamespace(connector=SimpleNamespace(connect=connect))
+        with (
+            patch.dict("sys.modules", {"snowflake": snowflake, "snowflake.connector": snowflake.connector}),
+            patch.dict(os.environ, env),
+            patch.object(ci_run, "github_id_token", return_value="token"),
+            redirect_stderr(io.StringIO()) as output,
+        ):
+            self.assertEqual(ci_run.main(args), 2)
+        self.assertEqual(output.getvalue(), "ERROR persist — Snowflake WIF login (390401/08001)\n")
+
+        connect.side_effect = None
+        connect.return_value = connection
+        with (
+            patch.dict("sys.modules", {"snowflake": snowflake, "snowflake.connector": snowflake.connector}),
+            patch.dict(os.environ, env),
+            patch.object(ci_run, "github_id_token", return_value="token"),
+            patch.object(ci_run, "verify_context", side_effect=ValueError("RAW CONTEXT DETAIL")),
+            redirect_stderr(io.StringIO()) as output,
+        ):
+            self.assertEqual(ci_run.main(args), 2)
+        self.assertEqual(output.getvalue(), "ERROR persist — Snowflake writer context\n")
+        cursor.execute.assert_not_called()
+
     def test_persist_checks_archived_payload_before_opening_a_connection(self):
         env = {
             "GITHUB_RUN_ID": "1234", "GITHUB_RUN_ATTEMPT": "2",
@@ -219,6 +260,15 @@ class TrustedWorkflowTests(unittest.TestCase):
             self.report.write_text('{"substituted": true}')
             self.assertEqual(ci_run.main(args), 2)
             writer.assert_called_once()
+
+    def test_writer_oidc_subject_uses_immutable_repository_ids(self):
+        workflow = ROOT / ".github/workflows/acd8-trusted-ci.yml"
+        jobs = yaml.load(workflow.read_text(), Loader=yaml.BaseLoader)["jobs"]
+        environment = jobs["persist"]["environment"]
+        expected_subject = "repo:baremonconsulting@263133107/accessdiff@1490453653:environment:" + environment
+        setup = (ROOT / "examples/results/ci-writer.sql").read_text()
+        self.assertIn(f"SUBJECT = ''{expected_subject}''", setup)
+        self.assertIn(expected_subject, (ROOT / "docs/trusted-snowflake-ci.md").read_text())
 
     def test_public_and_live_jobs_have_disjoint_access(self):
         workflows = ROOT / ".github/workflows"

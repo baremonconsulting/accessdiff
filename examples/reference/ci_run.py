@@ -272,29 +272,53 @@ def writer_profile(document):
     return profile
 
 
-def persist(invocation, path):
-    # Check provenance before requesting a token or opening a Snowflake session.
-    report = read_report(invocation.report(path)).summary()
-    import snowflake.connector
+class WriterImportError(ValueError):
+    """Report a fixed phase label while suppressing provider and profile details."""
 
-    profile = writer_profile(tomllib.loads(os.environ.pop("ACCESSDIFF_PROFILE_TOML", "")))
-    settings = {key: value for key, value in profile.items() if key != "user_type"}
-    token = github_id_token(profile["account"])
-    with (
-        closing(snowflake.connector.connect(
+    def __init__(self, phase, cause):
+        super().__init__(phase)
+        errno = getattr(cause, "errno", None)
+        sqlstate = getattr(cause, "sqlstate", None)
+        self.code = (
+            f" ({errno}/{sqlstate})"
+            if type(errno) is int and 0 < errno <= 999999
+            and isinstance(sqlstate, str) and re.fullmatch(r"[A-Z0-9]{5}", sqlstate)
+            else ""
+        )
+
+
+def persist(invocation, path):
+    phase = "report validation"
+    try:
+        # Check provenance before requesting a token or opening a Snowflake session.
+        report = read_report(invocation.report(path)).summary()
+        phase = "writer profile"
+        profile = writer_profile(tomllib.loads(os.environ.pop("ACCESSDIFF_PROFILE_TOML", "")))
+        phase = "Snowflake connector"
+        import snowflake.connector
+
+        settings = {key: value for key, value in profile.items() if key != "user_type"}
+        phase = "GitHub OIDC"
+        token = github_id_token(profile["account"])
+        phase = "Snowflake WIF login"
+        with closing(snowflake.connector.connect(
             **settings, connection_name=None, authenticator="WORKLOAD_IDENTITY", workload_identity_provider="OIDC",
             token=token, paramstyle="qmark", login_timeout=25, connect_timeout=15, request_timeout=40,
             retry_timeout=30, session_parameters={
                 "QUERY_TAG": f"{invocation.query_tag}:{WRITER_PROFILE}",
                 "STATEMENT_TIMEOUT_IN_SECONDS": 45,
             },
-        )) as connection,
-        closing(connection.cursor()) as cursor,
-    ):
-        server = verify_context(cursor, profile)
-        payload = json.dumps(report, ensure_ascii=True, separators=(",", ":"))
-        if cursor.execute(IMPORT_SQL, (payload,)).fetchone() != ("ACCEPTED",):
-            raise ValueError("Result store rejected the report")
+        )) as connection:
+            phase = "Snowflake writer context"
+            with closing(connection.cursor()) as cursor:
+                server = verify_context(cursor, profile)
+                phase = "Snowflake report import"
+                payload = json.dumps(report, ensure_ascii=True, separators=(",", ":"))
+                if cursor.execute(IMPORT_SQL, (payload,)).fetchone() != ("ACCEPTED",):
+                    raise ValueError("Result store rejected the report")
+                phase = "Snowflake writer cleanup"
+    except Exception as error:
+        raise WriterImportError(phase, error) from None
     print(f"Stored {report['run_id']} attempt {report['attempt']} as {report['status']}.")
     print(f"Snowflake {server}, connector {version('snowflake-connector-python')}")
     return EXIT_CODES.get(report["status"], 2)
@@ -332,6 +356,9 @@ def main(argv=None):
         if report_digest(args.report) != args.sha256:
             raise ValueError("The archived report differs from the assembled report")
         return persist(invocation, args.report)
+    except WriterImportError as error:
+        print(f"ERROR persist — {error}{error.code}", file=sys.stderr)
+        return 2
     except Exception:
         # GitHub logs may be public. Provider errors can contain private identifiers.
         print(f"ERROR {args.command} — reference CI step could not finish", file=sys.stderr)
