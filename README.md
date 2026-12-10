@@ -69,6 +69,11 @@ including masking strings, and prints the test ID and outcome without row data.
 | `1` | `FAIL` for at least one result from a verified context. |
 | `2` | `ERROR` in configuration, connection, context, query or run completion. This takes precedence over a mismatch. |
 
+Use `--report report.json` to write the [versioned JSON report](docs/run-report-v1.md)
+alongside the text output. The report records each test's status, fixture
+revisions, verified context flags and coverage of the suite's required profiles.
+The contract includes [synthetic examples](examples/reports) for all run outcomes.
+
 ## GitHub Actions
 
 **Public checks** install the package, run the tests and check the synthetic

@@ -1,0 +1,90 @@
+# Run report v1
+
+Use `--report` with a fresh file path whose parent directory already exists.
+
+```bash
+accessdiff test suite-v1.yaml --profiles profiles.toml --connections connections.toml \
+  --report report.json --run-id example-42 --attempt 1 \
+  --tool-revision 0123456789abcdef0123456789abcdef01234567 \
+  --policy-revision team-visibility-v1 --context-revision example-profiles-v1
+```
+
+[JSON Schema](run-report-v1.schema.json) uses Draft 2020-12. Consumers should
+dispatch on the integer `schema_version` and reject versions they do not
+support before interpreting results. The reference reports show
+[PASS](../examples/reports/pass.json), [FAIL](../examples/reports/fail.json),
+[ERROR](../examples/reports/error.json) and
+[INCOMPLETE](../examples/reports/incomplete.json) using synthetic sessions.
+
+## Provenance
+
+- `run_id` defaults to a new UUID. `attempt` defaults to 1. Use the same
+  pair for independently scheduled profiles in one run and increment the
+  attempt on a retry. Within the run, identify a result by `(profile, test_id)`.
+- `tool.version` is the installed AccessDiff package version. It is
+  `null` when running an uninstalled checkout. `tool.revision` is the
+  full Git commit ID of the tool supplied by the runner, or `null`.
+- `revisions.data`, `revisions.expectations` and
+  `revisions.baseline_policy` come from the validated suite. They are
+  `null` if the suite could not be loaded. `revisions.policy` records the
+  applied policy revision supplied by the runner. Use the actual revision for
+  both the baseline and a changed policy. The value is `null` when
+  unspecified.
+- `revisions.context` is an optional, non-sensitive revision label for the
+  entire profile configuration. The runner must change it when the expected
+  connection context of any profile changes and reuse it across independent
+  jobs using the same profile configuration. For comparisons, use matching
+  data, expectations and known context revisions and matching verified
+  context flags for the paired tests. The tool records the supplied labels
+  as assertions by the runner.
+- A present `context` confirms Snowflake's account, user, primary role,
+  warehouse, database, schema and agent state matched the expected profile,
+  with secondary roles disabled. `agent_activated` is the verified
+  Boolean state. A `null` context means verification did not finish.
+
+## Coverage and outcome
+
+`required_profiles` and `results` describe the entire validated suite,
+including the tests outside a profile selection. `selected_profile` is the
+selected alias or `null` for the whole suite or an unresolved selection.
+Each planned test appears once. Consumers should check that the required
+profiles and test identities match the expected suite manifest.
+
+| Test status | Meaning | Diagnostic |
+| --- | --- | --- |
+| `PASS` | Exact match in a verified session. | `null` |
+| `FAIL` | Measured mismatch in a verified session. | `ROW_COUNT_MISMATCH`, `TICKET_IDS_MISMATCH`, `CONTACT_VALUE_MISMATCH` |
+| `ERROR` | An attempted test could not finish normally. | `CONNECTION_ERROR`, `CONTEXT_ERROR`, `QUERY_ERROR`, `INTERRUPTED` |
+| `NOT_RUN` | No terminal result is available for this planned test. | `null` |
+
+A run is complete once every planned test has a terminal result and there
+is no run-level error. Its status is `ERROR` if any test errored,
+`FAIL` if any test measured a mismatch, and `PASS` otherwise.
+An incomplete run has `complete: false` and `status: "INCOMPLETE"`.
+`run_error` distinguishes a configuration failure or interruption from a
+profile selection or checkpoint. Available results retain their own status.
+
+The CLI writes an initial incomplete report, then atomically checkpoints
+the manifest and completed tests. For a terminated process, use the last
+available checkpoint and the process result. For a missing report, coverage
+is unknown. Exit codes and text output describe the **requested tests**,
+so a successful single-profile job can exit 0 with an incomplete
+suite-wide report. When assembling jobs, take terminal results for their
+selected profiles, check that metadata and planned tests agree and that
+all required profiles returned their reports, then recompute overall
+completion and status.
+
+## Data boundary
+
+Default reports have `visibility: "sanitized"` and all `query_id` fields
+are `null`. Only reviewed reports with non-sensitive aliases, test IDs, run
+IDs and revision labels are suitable for publication. Choose those labels
+before running the suite, using identifiers that contain no private data.
+
+`--include-query-ids` marks the entire report `internal`. This includes the
+Snowflake query ID for a test when the connector provides it, including on a
+query error. The field stays `null` if the test query did not yield an ID.
+Keep internal reports in restricted storage. On POSIX, the CLI writes both
+report modes with file permissions limited to the caller. The report fields omit source and expected
+values, ticket identifiers, SQL, query tags, actual connection identifiers,
+authentication data and raw exception text.

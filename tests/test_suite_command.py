@@ -1,6 +1,7 @@
 """Verify the installed command with a synthetic Snowflake session."""
 
 import io
+import json
 import os
 import shutil
 import sys
@@ -16,7 +17,12 @@ import yaml
 from accessdiff.cli import main
 from accessdiff.pilot import CONTEXT_SQL
 
-REFERENCE = Path(__file__).resolve().parents[1] / "examples/reference"
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+REFERENCE = EXAMPLES / "reference"
+TOOL_REVISION = "0123456789abcdef0123456789abcdef01234567"
+CONTEXT_QUERY_ID = "00000000-0000-0000-0000-000000000001"
+TEST_QUERY_ID = "00000000-0000-0000-0000-0000000000ab"
+FAILED_QUERY_ID = "00000000-0000-0000-0000-0000000000cd"
 ACCOUNT = "EXAMPLE_ORG-EXAMPLE_ACCOUNT"
 PROFILE = {
     "account": ACCOUNT,
@@ -59,6 +65,7 @@ class SuiteCommandTests(unittest.TestCase):
         self.rows = {name: list(rows) for name, rows in RESULTS.items()}
         self.context_overrides = {}
         self.execution_error = None
+        self.error_query_id = None
 
     def connect_profile(self, **kwargs):
         name = next(name for name, user in IDENTITIES.items() if kwargs.get("user") == user)
@@ -76,8 +83,14 @@ class SuiteCommandTests(unittest.TestCase):
         def execute(query, **options):
             if query not in ("USE SECONDARY ROLES NONE", CONTEXT_SQL, self.query):
                 raise AssertionError("Unexpected SQL")
-            if query == self.query and self.execution_error == name:
-                raise RuntimeError("PRIVATE_SQL_OR_SECRET_MARKER")
+            if query == self.query:
+                if self.execution_error == name:
+                    error = RuntimeError("PRIVATE_SQL_OR_SECRET_MARKER")
+                    error.sfqid = self.error_query_id
+                    raise error
+                cursor.sfqid = TEST_QUERY_ID.upper()
+            else:
+                cursor.sfqid = CONTEXT_QUERY_ID
             return cursor
 
         cursor.execute.side_effect = execute
@@ -110,6 +123,193 @@ class SuiteCommandTests(unittest.TestCase):
                       "PRIVATE_SQL_OR_SECRET_MARKER", "synthetic-a-two", "***MASKED***", "SELECT"):
             self.assertNotIn(value, output)
         return status, output
+
+    def invoke_report(self, *args, name="example", policy="team-visibility-v1"):
+        path = self.directory / f"{name}.json"
+        code, output = self.invoke(
+            "--report", str(path), "--run-id", name, "--attempt", "2",
+            "--tool-revision", TOOL_REVISION, "--policy-revision", policy,
+            "--context-revision", "example-profiles-v1", "--query-tag", "PRIVATE_QUERY_TAG",
+            *args,
+        )
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        content = path.read_text(encoding="utf-8")
+        for value in (ACCOUNT, *IDENTITIES.values(), PROFILE["role"], PROFILE["warehouse"],
+                      PROFILE["database"], PROFILE["schema"], "PRIVATE_", "SELECT",
+                      "A-001", "A-002", "A-UNKNOWN", "B-001", "B-002", "synthetic-", "***MASKED***"):
+            self.assertNotIn(value, content)
+        self.assertNotIn("PRIVATE_", output)
+        return code, json.loads(content)
+
+    def test_reference_report_outcomes(self):
+        for name, code, outcome, statuses in (
+            ("pass", 0, "PASS", ["PASS", "PASS", "PASS"]),
+            ("fail", 1, "FAIL", ["FAIL", "FAIL", "PASS"]),
+            ("error", 2, "ERROR", ["PASS", "ERROR", "PASS"]),
+            ("incomplete", 0, "INCOMPLETE", ["NOT_RUN", "PASS", "NOT_RUN"]),
+        ):
+            with self.subTest(outcome=outcome):
+                self.rows = {profile: list(rows) for profile, rows in RESULTS.items()}
+                self.execution_error = None
+                policy = "team-visibility-v1"
+                options = ()
+                if name == "fail":
+                    policy = "omit-a-002-v1"
+                    self.rows["a_service"].pop()
+                    self.rows["a_agent"].pop()
+                if name == "error":
+                    self.execution_error = "a_agent"
+                    self.error_query_id = FAILED_QUERY_ID
+                if name == "incomplete":
+                    options = ("--profile", "a_agent")
+                status, report = self.invoke_report(*options, name=f"example-{name}", policy=policy)
+                self.assertEqual(status, code)
+                self.assertEqual(report["status"], outcome)
+                self.assertEqual([item["status"] for item in report["results"]], statuses)
+                self.assertEqual(report["required_profiles"], sorted(IDENTITIES))
+                self.assertEqual(report["complete"], name != "incomplete")
+                self.assertEqual(report["visibility"], "sanitized")
+                self.assertNotIn(TEST_QUERY_ID, json.dumps(report))
+                self.assertNotIn(FAILED_QUERY_ID, json.dumps(report))
+
+                reference = json.loads((EXAMPLES / "reports" / f"{name}.json").read_text())
+                self.assertEqual(report["schema_version"], 1)
+                # Compare the contract independently of the distribution version under test.
+                reference["tool"]["version"] = report["tool"]["version"]
+                self.assertEqual(report, reference)
+
+    def test_selected_failure_preserves_the_outcome_without_claiming_suite_coverage(self):
+        self.rows["a_service"].pop()
+        code, report = self.invoke_report("--profile", "a_service")
+        self.assertEqual(code, 1)
+        self.assertEqual(report["status"], "INCOMPLETE")
+        self.assertEqual(report["selected_profile"], "a_service")
+        self.assertEqual([item["status"] for item in report["results"]], ["FAIL", "NOT_RUN", "NOT_RUN"])
+
+        def keep_service_only(suite):
+            suite.pop("controlled_regression")
+            suite["tests"] = suite["tests"][:1]
+
+        self.edit_suite(keep_service_only)
+        code, report = self.invoke_report("--profile", "a_service", name="single-profile-suite")
+        self.assertEqual(code, 1)
+        self.assertTrue(report["complete"])
+        self.assertEqual(report["status"], "FAIL")
+
+    def test_internal_report_uses_the_fixture_query_id_after_verified_context(self):
+        self.execution_error = "a_agent"
+        self.error_query_id = FAILED_QUERY_ID.upper()
+        self.context_overrides["b_service"] = {1: "WRONG_USER"}
+        code, report = self.invoke_report("--include-query-ids")
+        self.assertEqual(code, 2)
+        self.assertEqual(report["visibility"], "internal")
+        service, agent, invalid = report["results"]
+        self.assertEqual(service["query_id"], TEST_QUERY_ID)
+        self.assertEqual(agent["query_id"], FAILED_QUERY_ID)
+        self.assertEqual(agent["diagnostic"], "QUERY_ERROR")
+        self.assertTrue(agent["context"]["agent_activated"])
+        self.assertEqual(invalid["diagnostic"], "CONTEXT_ERROR")
+        self.assertIsNone(invalid["context"])
+        self.assertIsNone(invalid["query_id"])
+
+    def test_missing_query_id_does_not_copy_the_previous_statement_or_exception(self):
+        self.execution_error = "a_agent"
+        for name, value in (("absent", None), ("unsafe", "PRIVATE_SQL_OR_SECRET_MARKER")):
+            with self.subTest(value=name):
+                self.error_query_id = value
+                _, report = self.invoke_report("--include-query-ids", name=name)
+                self.assertIsNone(report["results"][1]["query_id"])
+                self.assertNotIn(CONTEXT_QUERY_ID, json.dumps(report))
+
+    def test_the_query_id_survives_a_fetch_error(self):
+        def fail_fetch(**kwargs):
+            connection = self.connect_profile(**kwargs)
+            connection.cursor.return_value.fetchall.side_effect = RuntimeError("PRIVATE_FETCH_ERROR")
+            return connection
+
+        self.connect.side_effect = fail_fetch
+        code, report = self.invoke_report("--profile", "a_service", "--include-query-ids")
+        self.assertEqual(code, 2)
+        result = report["results"][0]
+        self.assertEqual(result["status"], "ERROR")
+        self.assertEqual(result["diagnostic"], "QUERY_ERROR")
+        self.assertEqual(result["query_id"], TEST_QUERY_ID)
+
+    def test_a_login_failure_has_no_verified_context_or_query_id(self):
+        self.connect.side_effect = RuntimeError("PRIVATE_AUTH")
+        code, report = self.invoke_report("--include-query-ids")
+        self.assertEqual(code, 2)
+        self.assertTrue(report["complete"])
+        self.assertEqual(report["status"], "ERROR")
+        for result in report["results"]:
+            self.assertEqual(result["diagnostic"], "CONNECTION_ERROR")
+            self.assertIsNone(result["context"])
+            self.assertIsNone(result["query_id"])
+
+    def test_report_distinguishes_mismatch_categories_without_showing_values(self):
+        self.rows["a_service"][0] = ("A-UNKNOWN", "PRIVATE_CONTACT")
+        self.rows["a_agent"][0] = ("A-001", "PRIVATE_CONTACT")
+        code, report = self.invoke_report()
+        self.assertEqual(code, 1)
+        self.assertEqual([item["diagnostic"] for item in report["results"]],
+                         ["TICKET_IDS_MISMATCH", "CONTACT_VALUE_MISMATCH", None])
+
+    def test_interruption_preserves_completed_and_pending_tests(self):
+        path = self.directory / "example.json"
+        checkpoints = []
+
+        def interrupt_after_first_profile(**kwargs):
+            checkpoints.append(json.loads(path.read_text(encoding="utf-8")))
+            if kwargs["user"] == IDENTITIES["a_agent"]:
+                raise KeyboardInterrupt
+            return self.connect_profile(**kwargs)
+
+        self.connect.side_effect = interrupt_after_first_profile
+        code, report = self.invoke_report()
+        self.assertEqual(code, 2)
+        self.assertEqual(len(checkpoints), 2)
+        self.assertEqual([r["status"] for r in checkpoints[0]["results"]],
+                         ["NOT_RUN", "NOT_RUN", "NOT_RUN"])
+        self.assertEqual([r["status"] for r in checkpoints[1]["results"]],
+                         ["PASS", "NOT_RUN", "NOT_RUN"])
+        self.assertFalse(report["complete"])
+        self.assertEqual(report["status"], "INCOMPLETE")
+        self.assertEqual(report["run_error"], "INTERRUPTED")
+        self.assertEqual([r["status"] for r in report["results"]], ["PASS", "ERROR", "NOT_RUN"])
+        self.assertEqual(report["results"][1]["diagnostic"], "INTERRUPTED")
+
+    def test_configuration_error_keeps_a_validated_manifest(self):
+        self.profiles.unlink()
+        code, report = self.invoke_report()
+        self.assertEqual(code, 2)
+        self.assertEqual(report["status"], "INCOMPLETE")
+        self.assertEqual(report["run_error"], "CONFIGURATION_ERROR")
+        self.assertEqual(report["revisions"]["expectations"], "expectations-v1")
+        self.assertEqual(report["required_profiles"], sorted(IDENTITIES))
+        self.assertEqual([r["status"] for r in report["results"]], ["NOT_RUN"] * 3)
+        self.connect.assert_not_called()
+
+    def test_report_defaults_and_unreadable_suite(self):
+        path = self.directory / "report.json"
+        self.suite.unlink()
+        code, _ = self.invoke("--report", str(path))
+        self.assertEqual(code, 2)
+        report = json.loads(path.read_text())
+        self.assertRegex(report["run_id"], r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+        self.assertEqual(report["attempt"], 1)
+        self.assertIsNone(report["tool"]["revision"])
+        self.assertEqual(report["run_error"], "CONFIGURATION_ERROR")
+        self.assertTrue(all(revision is None for revision in report["revisions"].values()))
+        self.assertEqual(report["results"], [])
+        self.connect.assert_not_called()
+
+    def test_reports_require_a_new_file_before_connecting(self):
+        prior = self.directory / "prior.json"
+        prior.write_text("original evidence", encoding="utf-8")
+        self.assertEqual(self.invoke("--report", str(prior))[0], 2)
+        self.assertEqual(prior.read_text(encoding="utf-8"), "original evidence")
+        self.assertEqual(self.invoke("--report", str(self.directory / "absent" / "report.json"))[0], 2)
+        self.connect.assert_not_called()
 
     def edit_suite(self, edit):
         document = yaml.safe_load(self.suite.read_text())

@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "visibility": "sanitized",
+  "run_id": "example-pass",
+  "attempt": 2,
+  "tool": {
+    "version": "0.1.0.dev0",
+    "revision": "0123456789abcdef0123456789abcdef01234567"
+  },
+  "revisions": {
+    "data": "data-v1",
+    "expectations": "expectations-v1",
+    "baseline_policy": "team-visibility-v1",
+    "policy": "team-visibility-v1",
+    "context": "example-profiles-v1"
+  },
+  "required_profiles": [
+    "a_agent",
+    "a_service",
+    "b_service"
+  ],
+  "selected_profile": null,
+  "complete": true,
+  "status": "PASS",
+  "run_error": null,
+  "results": [
+    {
+      "test_id": "a_service_tickets",
+      "profile": "a_service",
+      "status": "PASS",
+      "diagnostic": null,
+      "context": {
+        "verified": true,
+        "secondary_roles_disabled": true,
+        "agent_activated": false
+      },
+      "query_id": null
+    },
+    {
+      "test_id": "a_agent_tickets",
+      "profile": "a_agent",
+      "status": "PASS",
+      "diagnostic": null,
+      "context": {
+        "verified": true,
+        "secondary_roles_disabled": true,
+        "agent_activated": true
+      },
+      "query_id": null
+    },
+    {
+      "test_id": "b_service_tickets",
+      "profile": "b_service",
+      "status": "PASS",
+      "diagnostic": null,
+      "context": {
+        "verified": true,
+        "secondary_roles_disabled": true,
+        "agent_activated": false
+      },
+      "query_id": null
+    }
+  ]
+}
