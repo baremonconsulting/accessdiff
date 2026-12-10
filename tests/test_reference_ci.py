@@ -4,6 +4,7 @@ import io
 import json
 import os
 import unittest
+from base64 import urlsafe_b64encode
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -232,6 +233,55 @@ class TrustedWorkflowTests(unittest.TestCase):
         self.assertEqual(output.getvalue(), "ERROR persist — Snowflake writer context\n")
         cursor.execute.assert_not_called()
 
+    def test_writer_identity_lookup_failure_reports_only_oidc_claim_matches(self):
+        class NoMatchingIdentity(RuntimeError):
+            errno = 394729
+            sqlstate = "08001"
+
+        self.fill_shards()
+        ci_run.assemble(INVOCATION, self.reports, self.report)
+        env = {
+            "GITHUB_RUN_ID": "1234", "GITHUB_RUN_ATTEMPT": "2",
+            "GITHUB_SHA": INVOCATION.revision, "ACCESSDIFF_REFERENCE_PHASE": "baseline",
+            "ACCESSDIFF_PROFILE_TOML": profile_toml(ci_run.WRITER_PROFILE, self.writer),
+        }
+        args = ["persist", str(self.report), "--sha256", ci_run.report_digest(self.report)]
+        expected = {
+            "iss": "https://token.actions.githubusercontent.com",
+            "sub": ci_run.WRITER_OIDC_SUBJECT,
+            "aud": "https://example-org-example-account.snowflakecomputing.com",
+        }
+        samples = [
+            (expected, "iss=yes, sub=yes, aud=yes"),
+            ({**expected, "sub": "UNEXPECTED_ENVIRONMENT\nsecret"}, "iss=yes, sub=no, aud=yes"),
+            ({**expected, "iss": "UNEXPECTED_ISSUER", "aud": "UNEXPECTED_ACCOUNT"}, "iss=no, sub=yes, aud=no"),
+            ({**expected, "aud": [expected["aud"]]}, "iss=yes, sub=yes, aud=yes"),
+            (None, None),
+        ]
+        connect = Mock(side_effect=NoMatchingIdentity("PRIVATE PROVIDER DETAIL"))
+        snowflake = SimpleNamespace(connector=SimpleNamespace(connect=connect))
+        modules = {"snowflake": snowflake, "snowflake.connector": snowflake.connector}
+        for claims, matches in samples:
+            with self.subTest(matches=matches):
+                token = "malformed-private-token"
+                if claims is not None:
+                    payload = urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+                    token = f"header.{payload}.signature"
+                with (
+                    patch.dict("sys.modules", modules), patch.dict(os.environ, env),
+                    patch.object(ci_run, "github_id_token", return_value=token),
+                    redirect_stdout(io.StringIO()) as stdout, redirect_stderr(io.StringIO()) as stderr,
+                ):
+                    self.assertEqual(ci_run.main(args), 2)
+                self.assertEqual(connect.call_args.kwargs["token"], token)
+                self.assertEqual(stdout.getvalue(), "")
+                diagnostic = f"match — {matches}" if matches is not None else "unavailable"
+                self.assertEqual(
+                    stderr.getvalue(),
+                    "ERROR persist — Snowflake WIF login (394729/08001)\n"
+                    f"Writer OIDC claims {diagnostic}\n",
+                )
+
     def test_persist_checks_archived_payload_before_opening_a_connection(self):
         env = {
             "GITHUB_RUN_ID": "1234", "GITHUB_RUN_ATTEMPT": "2",
@@ -267,6 +317,7 @@ class TrustedWorkflowTests(unittest.TestCase):
         environment = jobs["persist"]["environment"]
         expected_subject = "repo:baremonconsulting@263133107/accessdiff@1490453653:environment:" + environment
         setup = (ROOT / "examples/results/ci-writer.sql").read_text()
+        self.assertEqual(ci_run.WRITER_OIDC_SUBJECT, expected_subject)
         self.assertIn(f"SUBJECT = ''{expected_subject}''", setup)
         self.assertIn(expected_subject, (ROOT / "docs/trusted-snowflake-ci.md").read_text())
 
