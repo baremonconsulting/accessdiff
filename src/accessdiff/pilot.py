@@ -57,6 +57,10 @@ def select_profile(document: str, name: str) -> dict[str, str]:
     return profile
 
 
+def github_oidc_audience(account: str) -> str:
+    return f"https://{account.lower().replace('_', '-')}.snowflakecomputing.com"
+
+
 def github_id_token(account: str) -> str:
     """Request a short-lived token scoped to the configured Snowflake account."""
     parts = urlsplit(os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"])
@@ -66,9 +70,8 @@ def github_id_token(account: str) -> str:
         or parts.username or parts.port not in (443, None) or parts.fragment
     ):
         raise ContextError("invalid GitHub OIDC request URL")
-    audience = f"https://{account.lower().replace('_', '-')}.snowflakecomputing.com"
     query = [(key, value) for key, value in parse_qsl(parts.query) if key != "audience"]
-    query.append(("audience", audience))
+    query.append(("audience", github_oidc_audience(account)))
     request_target = urlunsplit(("", "", parts.path, urlencode(query), ""))
     headers = {
         "Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"],

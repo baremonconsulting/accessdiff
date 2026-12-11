@@ -7,6 +7,7 @@ import os
 import re
 import sys
 import tomllib
+from base64 import b64decode
 from contextlib import closing
 from dataclasses import dataclass
 from hashlib import sha256
@@ -15,7 +16,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from accessdiff.cli import validate_profiles
-from accessdiff.pilot import github_id_token, verify_context
+from accessdiff.pilot import github_id_token, github_oidc_audience, verify_context
 from accessdiff.report import TOOL_REVISION, CaseResult, RunReport
 from accessdiff.suite import ACCOUNT, DEVIATION_MESSAGES, EXIT_CODES, load_suite, run
 
@@ -24,6 +25,7 @@ from examples.reference import check_phase
 SUITE = check_phase.FIXTURE / "expectations-v1.yaml"
 PHASES = check_phase.PHASES | {"operational_error", "missing_profile"}
 WRITER_PROFILE = "results_writer"
+WRITER_OIDC_SUBJECT = "repo:baremonconsulting@263133107/accessdiff@1490453653:environment:acd8-results-writer"
 WRITER_SCOPE = {
     "user": "ACCESSDIFF_ACD8_CI_WRITER",
     "user_type": "SERVICE",
@@ -272,11 +274,39 @@ def writer_profile(document):
     return profile
 
 
+def writer_oidc_diagnostic(token, account):
+    """Compare claims for diagnostics only. Snowflake validates the token."""
+    try:
+        _, payload, _ = token.split(".", maxsplit=3)
+        if len(payload) > 32768:
+            raise ValueError("Unexpected token payload size")
+        padding = "=" * (-len(payload) % 4)
+        decoded = b64decode(payload + padding, altchars=b"-_", validate=True)
+        claims = json.loads(decoded, object_pairs_hook=unique_object)
+    except (ValueError, RecursionError):
+        return "Writer OIDC claims unavailable"
+    if not isinstance(claims, dict):
+        return "Writer OIDC claims unavailable"
+
+    audience = claims.get("aud")
+    if isinstance(audience, str):
+        audience = [audience]
+    expected_audience = github_oidc_audience(account)
+    matches = {
+        "iss": claims.get("iss") == "https://token.actions.githubusercontent.com",
+        "sub": claims.get("sub") == WRITER_OIDC_SUBJECT,
+        "aud": isinstance(audience, list) and expected_audience in audience,
+    }
+    checks = ", ".join(f"{key}={'yes' if match else 'no'}" for key, match in matches.items())
+    return f"Writer OIDC claims match — {checks}"
+
+
 class WriterImportError(ValueError):
     """Report a fixed phase label while suppressing provider and profile details."""
 
-    def __init__(self, phase, cause):
+    def __init__(self, phase, cause, diagnostic=None):
         super().__init__(phase)
+        self.diagnostic = diagnostic
         errno = getattr(cause, "errno", None)
         sqlstate = getattr(cause, "sqlstate", None)
         self.code = (
@@ -318,7 +348,10 @@ def persist(invocation, path):
                     raise ValueError("Result store rejected the report")
                 phase = "Snowflake writer cleanup"
     except Exception as error:
-        raise WriterImportError(phase, error) from None
+        diagnostic = None
+        if phase == "Snowflake WIF login" and getattr(error, "errno", None) == 394729:
+            diagnostic = writer_oidc_diagnostic(token, profile["account"])
+        raise WriterImportError(phase, error, diagnostic) from None
     print(f"Stored {report['run_id']} attempt {report['attempt']} as {report['status']}.")
     print(f"Snowflake {server}, connector {version('snowflake-connector-python')}")
     return EXIT_CODES.get(report["status"], 2)
@@ -358,6 +391,8 @@ def main(argv=None):
         return persist(invocation, args.report)
     except WriterImportError as error:
         print(f"ERROR persist — {error}{error.code}", file=sys.stderr)
+        if error.diagnostic:
+            print(error.diagnostic, file=sys.stderr)
         return 2
     except Exception:
         # GitHub logs may be public. Provider errors can contain private identifiers.
