@@ -321,6 +321,14 @@ class TrustedWorkflowTests(unittest.TestCase):
         self.assertIn(f"SUBJECT = ''{expected_subject}''", setup)
         self.assertIn(expected_subject, (ROOT / "docs/trusted-snowflake-ci.md").read_text())
 
+    def test_writer_runs_after_assembly_even_if_a_profile_fails(self):
+        workflow = ROOT / ".github/workflows/acd8-trusted-ci.yml"
+        jobs = yaml.load(workflow.read_text(), Loader=yaml.BaseLoader)["jobs"]
+        self.assertEqual(
+            jobs["persist"]["if"],
+            "${{ !cancelled() && needs.assemble.result == 'success' }}",
+        )
+
     def test_public_and_live_jobs_have_disjoint_access(self):
         workflows = ROOT / ".github/workflows"
         public = yaml.load((workflows / "public-checks.yml").read_text(), Loader=yaml.BaseLoader)
