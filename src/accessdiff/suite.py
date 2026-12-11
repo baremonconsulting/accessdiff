@@ -12,7 +12,7 @@ import yaml
 
 from accessdiff import pilot
 from accessdiff.cli import validate_profiles
-from accessdiff.report import LABEL, CaseResult, RunReport, query_id
+from accessdiff.report import DEVIATION_MESSAGES, LABEL, CaseResult, RunReport, query_id
 
 IDENTIFIER = re.compile(r"[a-z0-9][a-z0-9_-]*")
 ACCOUNT = re.compile(r"[A-Z0-9_]+-[A-Z0-9_]+")
@@ -183,11 +183,6 @@ def connect_profile(name, profile, connections_file, tag_prefix):
     )
 
 
-DEVIATION_MESSAGES = {
-    "ROW_COUNT_MISMATCH": "row count differs",
-    "TICKET_IDS_MISMATCH": "ticket IDs differ",
-    "CONTACT_VALUE_MISMATCH": "contact values differ",
-}
 ERROR_MESSAGES = {
     "CONNECTION_ERROR": "connection",
     "CONTEXT_ERROR": "session context",

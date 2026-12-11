@@ -14,6 +14,17 @@ LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 TOOL_REVISION = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 QUERY_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE | re.ASCII)
 
+DEVIATION_MESSAGES = {
+    "ROW_COUNT_MISMATCH": "row count differs",
+    "TICKET_IDS_MISMATCH": "ticket IDs differ",
+    "CONTACT_VALUE_MISMATCH": "contact values differ",
+}
+
+
+def complete_status(statuses: set[str]) -> str:
+    """Choose the top-level status of a nonempty set of terminal results."""
+    return next(outcome for outcome in ("ERROR", "FAIL", "PASS") if outcome in statuses)
+
 
 def query_id(value) -> str | None:
     if isinstance(value, str) and QUERY_ID.fullmatch(value):
@@ -82,7 +93,7 @@ class RunReport:
         complete = self.run_error is None and bool(statuses) and "NOT_RUN" not in statuses
         status = "INCOMPLETE"
         if complete:
-            status = next(outcome for outcome in ("ERROR", "FAIL", "PASS") if outcome in statuses)
+            status = complete_status(statuses)
         return {
             "schema_version": 1,
             "visibility": "internal" if self.include_query_ids else "sanitized",
