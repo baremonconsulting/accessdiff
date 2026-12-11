@@ -160,6 +160,7 @@ jobs:
   persist:
     name: Store the result in Snowflake
     needs: assemble
+    if: ${{ !cancelled() && needs.assemble.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     environment: acd8-results-writer
