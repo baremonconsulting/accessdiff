@@ -1,0 +1,135 @@
+"""Review the repository's synthetic AccessDiff V1 reports in Streamlit."""
+
+from collections import Counter
+from pathlib import Path
+
+import streamlit as st
+
+from accessdiff.compare import (
+    RUN_ERRORS, CaseOutcome, Change, ReportV1, TestComparison, compare_runs, read_report_v1,
+)
+
+EXAMPLES = {
+    "pass": "Reference",
+    "fail": "Row access regression",
+    "incomplete": "Missing profiles",
+    "error": "Query error",
+    "incomparable": "Different data revision",
+}
+STATUS_COLORS = {"PASS": "green", "FAIL": "red", "ERROR": "orange", "INCOMPLETE": "gray"}
+DIAGNOSTICS = {
+    "ROW_COUNT_MISMATCH": "Visible row count differs from the expectation.",
+    "TICKET_IDS_MISMATCH": "The visible row identifiers differ from the expectation.",
+    "CONTACT_VALUE_MISMATCH": "Returned contact values differ from the expectation.",
+    "CONNECTION_ERROR": "Snowflake authentication or connection failed.",
+    "CONTEXT_ERROR": "The session did not match the expected profile.",
+    "QUERY_ERROR": "The test query failed to complete.",
+    "INTERRUPTED": "The test execution was interrupted.",
+}
+REPORT_DIR = Path(__file__).resolve().parents[1] / "reports"
+STYLE = Path(__file__).with_name("style.css")
+
+
+def show_attempt(report: ReportV1) -> None:
+    st.badge(report.status, color=STATUS_COLORS[report.status])
+    st.text(f"{report.run_id} · attempt {report.attempt}")
+    st.caption("Attempt time: Unknown (V1)")
+    st.caption(f"Policy: {report.policy_revision or 'Unknown'}")
+    if report.missing_profiles:
+        st.warning("No result for required profiles: " + ", ".join(report.missing_profiles))
+    elif report.status == "INCOMPLETE":
+        st.warning("The attempt did not finish all planned tests.")
+    if report.run_error:
+        st.error(RUN_ERRORS[report.run_error])
+
+
+def outcome_status(result: CaseOutcome | None) -> str:
+    return result.status if result is not None else "MISSING"
+
+
+def row_label(row: TestComparison) -> str:
+    return f"{row.profile} · {row.test_id}"
+
+
+def show_detail(row: TestComparison) -> None:
+    st.markdown(f"**{row.change}**")
+    st.write(row.reason)
+    for label, outcome, column in zip(("Baseline", "Candidate"), (row.baseline, row.candidate), st.columns(2)):
+        with column:
+            st.markdown(f"**{label} · {outcome_status(outcome)}**")
+            if outcome is None:
+                st.caption("No test in this attempt.")
+                continue
+            if outcome.diagnostic:
+                st.code(outcome.diagnostic, language=None)
+                st.write(DIAGNOSTICS[outcome.diagnostic])
+            agent = outcome.agent_activated
+            if agent is None:
+                st.caption("Session context unavailable.")
+            else:
+                st.caption(f"Session verified · secondary roles off · agent active: {'yes' if agent else 'no'}")
+
+
+def main() -> None:
+    st.set_page_config(page_title="AccessDiff | Run comparison", layout="wide")
+    st.html(STYLE)
+    st.title("AccessDiff")
+    st.markdown("Compare Snowflake access test runs before changing a policy.")
+    st.caption("Offline demo · Synthetic V1 reports")
+    try:
+        reports = {key: read_report_v1(REPORT_DIR / f"{key}.json") for key in EXAMPLES}
+    except (OSError, ValueError):
+        st.error("Could not load the bundled V1 reports. Check the example files and try again.")
+        st.stop()
+
+    baseline_column, candidate_column = st.columns(2)
+    with baseline_column:
+        with st.container(border=True, key="baseline-panel"):
+            left = st.selectbox("Baseline run", EXAMPLES, format_func=EXAMPLES.__getitem__, key="baseline")
+            baseline = reports[left]
+            show_attempt(baseline)
+    with candidate_column:
+        with st.container(border=True, key="candidate-panel"):
+            right = st.selectbox("Candidate run", EXAMPLES, index=1, format_func=EXAMPLES.__getitem__, key="candidate")
+            candidate = reports[right]
+            show_attempt(candidate)
+
+    comparison = compare_runs(baseline, candidate)
+    st.header("Test results")
+    if comparison.differences:
+        st.warning("Runs are not comparable. " + " ".join(comparison.differences))
+    if not comparison.rows:
+        st.info("Neither attempt has a planned test to compare.")
+        return
+
+    counts = Counter(row.change for row in comparison.rows)
+    summary = st.container(horizontal=True, gap="small")
+    for change, count in sorted(counts.items()):
+        summary.metric(str(change), count, border=True, width=190)
+    only_regressions = st.toggle("Only regressions", key="regressions")
+    visible = tuple(row for row in comparison.rows if not only_regressions or row.change is Change.REGRESSION)
+    if not visible:
+        st.info("No regressions in this comparison.")
+        return
+
+    st.dataframe(
+        {
+            "Profile": [row.profile for row in visible],
+            "Test": [row.test_id for row in visible],
+            "Baseline": [outcome_status(row.baseline) for row in visible],
+            "Candidate": [outcome_status(row.candidate) for row in visible],
+            "Change": [str(row.change) for row in visible],
+        },
+        hide_index=True,
+        width="stretch",
+    )
+
+    with st.container(border=True, key="detail-panel"):
+        st.subheader("Test detail")
+        by_label = {row_label(row): row for row in visible}
+        selection = st.selectbox("Choose a test", by_label, key="detail")
+        show_detail(by_label[selection])
+
+
+if __name__ == "__main__":
+    main()

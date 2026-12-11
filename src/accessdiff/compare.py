@@ -1,0 +1,234 @@
+"""Compare sanitized AccessDiff V1 reports in either a CLI or a viewer."""
+
+import json
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+from enum import StrEnum
+from pathlib import Path
+from typing import Literal
+
+from accessdiff.report import DEVIATION_MESSAGES, LABEL, complete_status
+
+CaseStatus = Literal["PASS", "FAIL", "ERROR", "NOT_RUN"]
+RunStatus = Literal["PASS", "FAIL", "ERROR", "INCOMPLETE"]
+IDENTIFIER = re.compile(r"[a-z0-9][a-z0-9_-]*")
+RUN_ERRORS = {
+    "CONFIGURATION_ERROR": "The run could not complete its configuration.",
+    "INTERRUPTED": "The run was interrupted before completion.",
+}
+
+
+@dataclass(frozen=True)
+class CaseOutcome:
+    status: CaseStatus
+    diagnostic: str | None
+    agent_activated: bool | None
+
+
+@dataclass(frozen=True)
+class ReportV1:
+    run_id: str
+    attempt: int
+    status: RunStatus
+    run_error: str | None
+    data_revision: str | None
+    expectations_revision: str | None
+    policy_revision: str | None
+    context_revision: str | None
+    required_profiles: frozenset[str]
+    outcomes: Mapping[tuple[str, str], CaseOutcome]
+
+    @property
+    def missing_profiles(self) -> tuple[str, ...]:
+        """Required profiles with no terminal test outcome."""
+        reported = {key[0] for key, result in self.outcomes.items() if result.status != "NOT_RUN"}
+        return tuple(sorted(self.required_profiles - reported))
+
+
+class Change(StrEnum):
+    REGRESSION = "Regression"
+    FIXED = "Fixed"
+    UNCHANGED = "Unchanged"
+    STILL_FAILING = "Still failing"
+    ERROR = "Execution error"
+    INCOMPLETE = "Incomplete"
+    INCOMPARABLE = "Incomparable"
+
+
+@dataclass(frozen=True)
+class TestComparison:
+    profile: str
+    test_id: str
+    baseline: CaseOutcome | None
+    candidate: CaseOutcome | None
+    change: Change
+    reason: str
+
+
+@dataclass(frozen=True)
+class Comparison:
+    rows: tuple[TestComparison, ...]
+    differences: tuple[str, ...]
+
+
+def _read_outcome(item: dict) -> CaseOutcome:
+    context = item["context"]
+    agent = None
+    if context is not None:
+        agent = context["agent_activated"]
+        if (
+            context["verified"] is not True
+            or context["secondary_roles_disabled"] is not True
+            or type(agent) is not bool
+        ):
+            raise ValueError("Invalid verified session context.")
+
+    status, diagnostic = item["status"], item["diagnostic"]
+    match status:
+        case "PASS":
+            valid = agent is not None and diagnostic is None
+        case "FAIL":
+            valid = agent is not None and diagnostic in DEVIATION_MESSAGES
+        case "ERROR":
+            valid = (
+                diagnostic == "INTERRUPTED"
+                or (agent is not None and diagnostic == "QUERY_ERROR")
+                or (agent is None and diagnostic in ("CONNECTION_ERROR", "CONTEXT_ERROR"))
+            )
+        case "NOT_RUN":
+            valid = agent is None and diagnostic is None
+        case _:
+            valid = False
+    if not valid or item["query_id"] is not None:
+        raise ValueError("Invalid test outcome in a sanitized report.")
+    return CaseOutcome(status, diagnostic, agent)
+
+
+def _read_summary(report: dict) -> ReportV1:
+    version = report["schema_version"]
+    if type(version) is not int or version != 1 or report["visibility"] != "sanitized":
+        raise ValueError("Expected a sanitized AccessDiff V1 report.")
+    run_id, attempt = report["run_id"], report["attempt"]
+    if not LABEL.fullmatch(run_id) or type(attempt) is not int or attempt < 1:
+        raise ValueError("Invalid run identity.")
+
+    revisions = report["revisions"]
+    for field in ("data", "expectations", "baseline_policy", "policy", "context"):
+        revision = revisions[field]
+        if revision is not None and not LABEL.fullmatch(revision):
+            raise ValueError("Invalid revision label.")
+
+    profiles = report["required_profiles"]
+    if not isinstance(profiles, list) or not all(IDENTIFIER.fullmatch(profile) for profile in profiles):
+        raise ValueError("Invalid required profiles.")
+    required_profiles = frozenset(profiles)
+    if len(required_profiles) != len(profiles):
+        raise ValueError("Repeated required profile.")
+
+    results = report["results"]
+    if not isinstance(results, list):
+        raise ValueError("Expected a list of test outcomes.")
+    outcomes = {}
+    for item in results:
+        profile, test_id = item["profile"], item["test_id"]
+        key = (profile, test_id)
+        if (
+            not IDENTIFIER.fullmatch(profile) or profile not in required_profiles
+            or not IDENTIFIER.fullmatch(test_id) or key in outcomes
+        ):
+            raise ValueError("Invalid or repeated test identity.")
+        outcomes[key] = _read_outcome(item)
+
+    status, run_error = report["status"], report["run_error"]
+    states = {outcome.status for outcome in outcomes.values()}
+    observed_profiles = {key[0] for key in outcomes}
+    complete = (
+        bool(outcomes) and observed_profiles == required_profiles
+        and "NOT_RUN" not in states and run_error is None
+    )
+    expected_status = complete_status(states) if complete else "INCOMPLETE"
+    if complete and any(revisions[field] is None for field in ("data", "expectations", "baseline_policy")):
+        raise ValueError("A complete run requires data, expectations and baseline policy revisions.")
+    if run_error is not None and run_error not in RUN_ERRORS:
+        raise ValueError("Unknown run error.")
+    if report["complete"] is not complete or status != expected_status:
+        raise ValueError("Run status disagrees with the available results.")
+    if any(outcome.diagnostic == "INTERRUPTED" for outcome in outcomes.values()) and run_error != "INTERRUPTED":
+        raise ValueError("Interrupted test requires an interrupted run.")
+
+    return ReportV1(
+        run_id, attempt, status, run_error, revisions["data"], revisions["expectations"],
+        revisions["policy"], revisions["context"], required_profiles, outcomes,
+    )
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Repeated report field.")
+    return result
+
+
+def read_report_v1(path: Path) -> ReportV1:
+    """Load comparison fields only. V1 contains no attempt timestamp."""
+    try:
+        with path.open(encoding="utf-8") as source:
+            text = source.read(1024 * 1024 + 1)
+        if len(text) > 1024 * 1024:
+            raise ValueError("Report exceeds the size limit.")
+        return _read_summary(json.loads(text, object_pairs_hook=_unique_object))
+    except (KeyError, TypeError, RecursionError, UnicodeError, json.JSONDecodeError) as error:
+        raise ValueError("Malformed AccessDiff report.") from error
+
+
+def _differences(baseline: ReportV1, candidate: ReportV1) -> tuple[str, ...]:
+    reasons = []
+    for field, before, after in (
+        ("Data", baseline.data_revision, candidate.data_revision),
+        ("Expectations", baseline.expectations_revision, candidate.expectations_revision),
+        ("Profile context", baseline.context_revision, candidate.context_revision),
+    ):
+        if before is None or after is None:
+            reasons.append(f"{field} revision is unknown.")
+        elif before != after:
+            reasons.append(f"{field} revision differs.")
+    if baseline.required_profiles != candidate.required_profiles:
+        reasons.append("Required profiles differ.")
+    if baseline.outcomes.keys() != candidate.outcomes.keys():
+        reasons.append("The planned test sets differ.")
+    return tuple(reasons)
+
+
+def _describe(
+    before: CaseOutcome | None, after: CaseOutcome | None, differences: tuple[str, ...],
+) -> tuple[Change, str]:
+    if any(outcome is not None and outcome.status == "ERROR" for outcome in (before, after)):
+        return Change.ERROR, "At least one execution did not produce a measured result."
+    if before is None or after is None or "NOT_RUN" in (before.status, after.status):
+        return Change.INCOMPLETE, "At least one attempt has no result for this test."
+    if before.agent_activated is None or after.agent_activated is None:
+        return Change.INCOMPARABLE, "At least one session context could not be verified."
+    if before.agent_activated != after.agent_activated:
+        return Change.INCOMPARABLE, "The verified agent flag differs."
+    if differences:
+        return Change.INCOMPARABLE, "The runs do not share comparable inputs."
+    if before.status == "PASS" and after.status == "FAIL":
+        return Change.REGRESSION, "The candidate missed an expectation met by the baseline."
+    if before.status == "FAIL" and after.status == "PASS":
+        return Change.FIXED, "The candidate met an expectation missed by the baseline."
+    if before.status == after.status == "FAIL":
+        return Change.STILL_FAILING, "Both attempts missed an expectation. Review each diagnostic."
+    return Change.UNCHANGED, "Both attempts met the expectation."
+
+
+def compare_runs(baseline: ReportV1, candidate: ReportV1) -> Comparison:
+    """Pair results by profile and test ID. Allow a policy revision change."""
+    differences = _differences(baseline, candidate)
+    rows = []
+    for profile, test_id in sorted(baseline.outcomes.keys() | candidate.outcomes.keys()):
+        key = (profile, test_id)
+        before, after = baseline.outcomes.get(key), candidate.outcomes.get(key)
+        change, reason = _describe(before, after, differences)
+        rows.append(TestComparison(profile, test_id, before, after, change, reason))
+    return Comparison(tuple(rows), differences)

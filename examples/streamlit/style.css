@@ -1,0 +1,38 @@
+[data-testid="stMainBlockContainer"] {
+    max-width: 70rem;
+    padding-top: 2.75rem;
+    padding-bottom: 3rem;
+}
+[data-testid="stAppHeader"] {
+    background: transparent;
+}
+[data-testid="stMainBlockContainer"] :is(h1, h2, h3) {
+    letter-spacing: -0.035em;
+}
+[data-testid="stMainBlockContainer"] h1 {
+    font-size: clamp(2.6rem, 5vw, 3.5rem);
+    line-height: 1.06;
+}
+[data-testid="stMainBlockContainer"] h2 {
+    font-size: 1.65rem;
+}
+[data-testid="stMainBlockContainer"] h3 {
+    font-size: 1.22rem;
+}
+.st-key-baseline-panel,
+.st-key-candidate-panel,
+.st-key-detail-panel,
+[data-testid="stMetric"] {
+    background-color: #fff;
+    border-radius: 0.75rem;
+}
+[data-testid="stDataFrame"] {
+    background: #fff;
+    border-radius: 0.65rem;
+    overflow: hidden;
+}
+@media (max-width: 640px) {
+    [data-testid="stMainBlockContainer"] {
+        padding-top: 2rem;
+    }
+}

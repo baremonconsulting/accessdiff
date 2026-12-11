@@ -6,6 +6,12 @@ service and agentic SQL sessions.
 
 See the [roadmap](docs/roadmap.md) for planned release milestones.
 
+## Review a policy change in Streamlit
+
+Run the [offline demo](examples/streamlit/README.md) to review synthetic report
+pairs, filter regressions, and inspect affected profiles. It runs locally on
+Python 3.11 or 3.12.
+
 ## Run locally
 
 Use Python 3.12 with venv and pip support. `check-profiles` uses the standard
