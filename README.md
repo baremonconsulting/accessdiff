@@ -4,6 +4,8 @@ AccessDiff tests data access in Snowflake. It compares visible tickets and
 masked values with versioned expectations in independently verified ordinary
 service and agentic SQL sessions.
 
+See the [roadmap](docs/roadmap.md) for planned release milestones.
+
 ## Run locally
 
 Use Python 3.12 with venv and pip support. `check-profiles` uses the standard
