@@ -1,0 +1,25 @@
+account = "EXAMPLE_ORG-EXAMPLE_ACCOUNT"
+namespace = "ACCESSDIFF_LAB_EXAMPLE"
+
+[schemas]
+fixture = "REFERENCE"
+results = "REPORTING"
+
+[roles]
+owner = "ACCESSDIFF_LAB_EXAMPLE_OWNER"
+reader = "ACCESSDIFF_LAB_EXAMPLE_READER"
+writer = "ACCESSDIFF_LAB_EXAMPLE_WRITER"
+viewer = "ACCESSDIFF_LAB_EXAMPLE_VIEWER"
+
+[users]
+owner = "ACCESSDIFF_LAB_EXAMPLE_CI_OWNER"
+a_service = "ACCESSDIFF_LAB_EXAMPLE_A_SERVICE"
+a_agent = "ACCESSDIFF_LAB_EXAMPLE_A_AGENT"
+b_service = "ACCESSDIFF_LAB_EXAMPLE_B_SERVICE"
+results_writer = "ACCESSDIFF_LAB_EXAMPLE_CI_WRITER"
+results_viewer = "ACCESSDIFF_LAB_EXAMPLE_CI_VIEWER"
+
+[oidc]
+repository = "example/accessdiff"
+owner_id = "123456"
+repository_id = "789012"

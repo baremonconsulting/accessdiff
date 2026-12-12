@@ -208,12 +208,12 @@ def profile_completion(report, profile, marker):
     return error
 
 
-def assemble(invocation, incoming, destination):
+def assemble(invocation, incoming, destination, *, prefix="acd8"):
     combined = invocation.report(destination)
     profile_states = {}
     errors = set()
     for profile in sorted({profile for _, profile in combined.results}):
-        directory = incoming / f"acd8-profile-{profile}-{invocation.attempt}"
+        directory = incoming / f"{prefix}-profile-{profile}-{invocation.attempt}"
         try:
             shard = read_report(invocation.report(directory / REPORT_NAME, profile))
         except FileNotFoundError:

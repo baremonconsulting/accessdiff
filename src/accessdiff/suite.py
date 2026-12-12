@@ -204,7 +204,7 @@ def deviation(rows, contacts) -> str | None:
     return None
 
 
-def run_case(case, profile, connections_file, tag_prefix, include_query_ids) -> CaseResult:
+def run_case(case, profile, connections_file, tag_prefix, include_query_ids, *, observe=None) -> CaseResult:
     failure = "CONNECTION_ERROR"
     agent = None
     sfqid = None
@@ -212,7 +212,7 @@ def run_case(case, profile, connections_file, tag_prefix, include_query_ids) -> 
         with closing(connect_profile(case.profile, profile, connections_file, tag_prefix)) as connection:
             failure = "CONTEXT_ERROR"
             with closing(connection.cursor()) as cursor:
-                pilot.verify_context(cursor, profile)
+                server = pilot.verify_context(cursor, profile)
                 agent = profile["user_type"] == "SERVICE_AGENT"
                 failure = "QUERY_ERROR"
                 try:
@@ -226,7 +226,10 @@ def run_case(case, profile, connections_file, tag_prefix, include_query_ids) -> 
                     sfqid = query_id(getattr(result, "sfqid", None))
                 if result.description is None or len(result.description) != 2:
                     raise ValueError("expected a ticket ID and contact result")
-                difference = deviation(result.fetchall(), case.contacts)
+                rows = result.fetchall()
+                difference = deviation(rows, case.contacts)
+                if observe is not None:
+                    observe(rows, server)
     except KeyboardInterrupt:
         return CaseResult("ERROR", "INTERRUPTED", agent, sfqid)
     except Exception:

@@ -1,0 +1,25 @@
+name: Set up the lab verifier
+description: Install the pinned verifier dependencies at the approved revision
+inputs:
+  connector:
+    description: Install the Snowflake connector for jobs using a Snowflake role
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.12"
+    - name: Install the verifier
+      shell: bash
+      env:
+        INCLUDE_CONNECTOR: ${{ inputs.connector }}
+      run: |
+        test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+        requirements=(-r tests/requirements-reference.txt)
+        if [[ "$INCLUDE_CONNECTOR" == "true" ]]; then
+          requirements+=(-r tests/requirements-acd3.txt)
+        fi
+        unset ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN
+        python -m pip install .
+        python -m pip install --only-binary=:all: --require-hashes "${requirements[@]}"

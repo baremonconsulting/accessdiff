@@ -1,0 +1,168 @@
+name: Exercise a Snowflake lab phase
+
+on:
+  workflow_call:
+    inputs:
+      phase:
+        required: true
+        type: string
+      revision:
+        required: true
+        type: string
+      config_sha256:
+        required: true
+        type: string
+
+permissions: {}
+
+env:
+  LAB_PHASE: ${{ inputs.phase }}
+  LAB_EXPECTED_REVISION: ${{ inputs.revision }}
+  LAB_CONFIG_SHA256: ${{ inputs.config_sha256 }}
+
+jobs:
+  policy:
+    name: Verify the applied policy for ${{ inputs.phase }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    environment: accessdiff-lab-owner
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/lab-setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lab-prepared-1
+          path: evidence
+      - name: Verify policy bodies and attachments before the readers start
+        env:
+          ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
+        run: |
+          umask 077
+          python -m examples.lab policy "$LAB_PHASE" evidence/prepared.json evidence/policy.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lab-policy-${{ inputs.phase }}-1
+          path: evidence/policy.json
+          if-no-files-found: error
+          retention-days: 14
+
+  profiles:
+    name: Observe ${{ inputs.phase }} with ${{ matrix.profile }}
+    needs: policy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    environment: accessdiff-lab-${{ matrix.profile }}
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [a_service, a_agent, b_service]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/lab-setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lab-policy-${{ inputs.phase }}-1
+          path: evidence
+      - name: Collect a sanitized result from this identity
+        env:
+          ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
+          LAB_PROFILE: ${{ matrix.profile }}
+        run: |
+          umask 077
+          mkdir results
+          python -m examples.lab collect "$LAB_PHASE" "$LAB_PROFILE" evidence/policy.json results
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: lab-${{ inputs.phase }}-profile-${{ matrix.profile }}-1
+          path: |
+            results/report.json
+            results/exit-code.txt
+            results/observation.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  assemble:
+    name: Assemble and archive the ${{ inputs.phase }} report
+    needs: [policy, profiles]
+    if: ${{ always() && !cancelled() && needs.policy.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/lab-setup
+        with:
+          connector: "false"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lab-policy-${{ inputs.phase }}-1
+          path: evidence
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          pattern: lab-${{ inputs.phase }}-profile-*-1
+          path: profiles
+      - name: Validate provenance and exact phase observations
+        run: |
+          umask 077
+          mkdir result
+          python -m examples.lab assemble "$LAB_PHASE" evidence/policy.json profiles result
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lab-report-${{ inputs.phase }}-1
+          path: |
+            result/report.json
+            result/qualification.json
+          if-no-files-found: error
+          retention-days: 14
+
+  persist:
+    name: Store the ${{ inputs.phase }} report as the result writer
+    needs: assemble
+    if: ${{ !cancelled() && needs.assemble.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    environment: accessdiff-lab-results_writer
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/lab-setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lab-report-${{ inputs.phase }}-1
+          path: result
+      - name: Submit the archived report and check the phase verdict
+        env:
+          ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
+        run: |
+          umask 077
+          python -m examples.lab persist "$LAB_PHASE" result result/stored.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: lab-stored-${{ inputs.phase }}-1
+          path: result/stored.json
+          if-no-files-found: error
+          retention-days: 14
