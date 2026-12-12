@@ -106,6 +106,10 @@ protected GitHub environment. The environment also governs OIDC authentication.
 reference suite, assembles sanitized reports for all required profiles and
 stores the result in Snowflake even when tests fail.
 
+The [reproducible Snowflake lab](examples/lab/README.md) automates preparation,
+two policy regressions, restoration, result verification and cleanup after
+one-time setup.
+
 ## Snowflake feasibility pilot
 
 Use **ACD-3 Snowflake pilot** from an approved commit on `main`. The two jobs
