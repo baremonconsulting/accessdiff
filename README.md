@@ -129,3 +129,7 @@ administrator obtain query IDs in Snowflake for the internal test record.
 
 The [ACD-4 reference fixture](examples/reference/README.md) defines versioned
 synthetic tickets, expected access results and a controlled policy change.
+
+## License
+
+AccessDiff is licensed under the [Apache License 2.0](LICENSE).
