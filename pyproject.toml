@@ -8,6 +8,8 @@ version = "0.1.0.dev0"
 description = "Regression tests for data access in Snowflake"
 readme = "README.md"
 requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 dependencies = []
 
 [project.optional-dependencies]
