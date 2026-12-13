@@ -1,0 +1,21 @@
+name: Bug report
+description: Report incorrect behavior or ask for help with a failing command.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use synthetic data and sanitized output. Report security issues through
+        the repository's private vulnerability reporting.
+  - type: input
+    id: version
+    attributes:
+      label: AccessDiff commit or version
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and observed behavior
+      description: Include the Python version, platform and command if relevant.
+    validations:
+      required: true

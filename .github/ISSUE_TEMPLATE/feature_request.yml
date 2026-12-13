@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest an improvement to AccessDiff.
+body:
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Use case
+      description: Describe the task and what is currently difficult.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired outcome
+    validations:
+      required: true

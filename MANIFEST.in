@@ -1,3 +1,4 @@
+include CHANGELOG.md CODE_OF_CONDUCT.md CONTRIBUTING.md SECURITY.md SUPPORT.md
 include .github/workflows/*.yml .github/actions/lab-setup/action.yml
 include .streamlit/config.toml
 include docs/*.md docs/run-report-v1.schema.json

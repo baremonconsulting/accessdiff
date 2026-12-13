@@ -9,7 +9,8 @@ for that run.
 ## One-time setup
 
 Use a disposable Snowflake Enterprise Edition or higher lab account. Start
-with a new namespace in [the example configuration](config.example.toml).
+with a fresh namespace beginning with `ACCESSDIFF_LAB_` in
+[the example configuration](config.example.toml).
 Supply the uppercase organization-account identifier, two schema names, four
 role names and six user names. The database is named for the namespace and the
 warehouse has the same prefix with a `_WH` suffix. Keep the filled configuration
@@ -36,14 +37,18 @@ secret in each. The OIDC binding gives each job a distinct subject.
 [GitHub deployment environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
 
 Generate and review the one-time SQL, the configuration digest and the cleanup
-plan from the repository root. Use the same Python 3.12 install as for the
-[offline tests](../../README.md).
+plan from the repository root. Use the Python 3.12 installation from the
+[quickstart](../../README.md#get-started). Install the pinned fixture
+dependency before generating the SQL. Put the private TOML and generated
+outputs in a restricted directory outside the checkout.
 
 ```bash
+python -m pip install --only-binary=:all: --require-hashes -r tests/requirements-reference.txt
 umask 077
-python -m examples.lab bootstrap /path/to/private/lab.toml > bootstrap.sql
-python -m examples.lab fingerprint /path/to/private/lab.toml
-python -m examples.lab cleanup-plan /path/to/private/lab.toml
+private_dir="$HOME/.config/accessdiff"
+python -m examples.lab bootstrap "$private_dir/lab.toml" > "$private_dir/bootstrap.sql"
+python -m examples.lab fingerprint "$private_dir/lab.toml"
+python -m examples.lab cleanup-plan "$private_dir/lab.toml" > "$private_dir/cleanup-plan.txt"
 ```
 
 An administrator runs the reviewed `bootstrap.sql` as `ACCOUNTADMIN` in the
@@ -99,6 +104,10 @@ cleanup receipts. Retain the artifacts from both runs before they expire.
 
 ## Recovery
 
+Use a fresh dispatch for recovery. Keep the approved revision at the tip of
+`main` through verification and cleanup. The dispatch checks that the current
+revision matches the requested revision.
+
 If a phase fails, the workflow attempts to restore the baseline and keeps the
 fixture and the available evidence for review. If the run was cancelled,
 dispatch `operation=restore` with the original run ID and the same approved
@@ -107,9 +116,11 @@ the versioned policy pairs from this example.
 
 If cleanup was interrupted after verified readback was archived, dispatch
 `operation=cleanup` with the original run ID and the same revision and
-configuration. It downloads that run's readback, checks provenance and
-ownership, and resumes the remaining deletions. A collision stops the
-operation. If preparation was interrupted before readback, review the
-Snowflake inventory and retained evidence with the administrator using the
-generated cleanup plan. Use a fresh dispatch after the reserved objects are
-clear.
+configuration. Recovery cleanup reads the original `lab-readback-1` artifact,
+retained for 14 days. It checks provenance and ownership before resuming the
+remaining deletions. A collision stops the operation.
+
+If `main` has moved, the artifact is unavailable, or preparation stopped
+before readback, review the retained evidence and generated cleanup plan with
+the lab administrator. Verify the reserved objects are clear before starting
+a fresh exercise.
