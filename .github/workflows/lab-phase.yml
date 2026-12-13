@@ -12,6 +12,9 @@ on:
       config_sha256:
         required: true
         type: string
+    secrets:
+      ACCESSDIFF_LAB_CONFIG:
+        required: true
 
 permissions: {}
 

@@ -100,6 +100,9 @@ jobs:
       phase: baseline
       revision: ${{ inputs.expected_revision }}
       config_sha256: ${{ inputs.config_sha256 }}
+    # Pass the name so each phase job can use its own environment secret.
+    secrets:
+      ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
 
   row_loss:
     needs: baseline
@@ -111,6 +114,8 @@ jobs:
       phase: row-loss
       revision: ${{ inputs.expected_revision }}
       config_sha256: ${{ inputs.config_sha256 }}
+    secrets:
+      ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
 
   row_restored:
     needs: row_loss
@@ -122,6 +127,8 @@ jobs:
       phase: row-restored
       revision: ${{ inputs.expected_revision }}
       config_sha256: ${{ inputs.config_sha256 }}
+    secrets:
+      ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
 
   mask_loss:
     needs: row_restored
@@ -133,6 +140,8 @@ jobs:
       phase: mask-loss
       revision: ${{ inputs.expected_revision }}
       config_sha256: ${{ inputs.config_sha256 }}
+    secrets:
+      ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
 
   restored:
     needs: mask_loss
@@ -144,6 +153,8 @@ jobs:
       phase: restored
       revision: ${{ inputs.expected_revision }}
       config_sha256: ${{ inputs.config_sha256 }}
+    secrets:
+      ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
 
   readback:
     name: Verify the stored results as the result viewer
