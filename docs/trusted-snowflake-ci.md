@@ -1,9 +1,11 @@
 # Trusted Snowflake runs
 
-The **ACD-8 trusted Snowflake checks** workflow is dispatched on the protected
-default branch with the exact approved commit in `expected_revision`. The
-read-only **Public checks** workflow continues to validate pull requests
-offline. Only jobs with an isolated Snowflake identity request GitHub OIDC.
+Maintainers dispatch **ACD-8 trusted Snowflake checks** in the upstream
+repository from `main` with the full approved commit in `expected_revision`.
+The read-only **Public checks** workflow validates pull requests offline.
+Live jobs request GitHub OIDC only for their isolated Snowflake identities.
+The environment names and OIDC binding below describe the upstream deployment.
+The [automated lab](../examples/lab/README.md) uses its own configuration.
 
 ## Environments and identities
 

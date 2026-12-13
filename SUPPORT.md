@@ -1,0 +1,12 @@
+# Get help with AccessDiff
+
+Start with the [quickstart](README.md#get-started),
+[Snowflake guide](docs/snowflake-testing.md) or
+[offline Streamlit demo](examples/streamlit/README.md).
+
+Use [GitHub Issues](https://github.com/baremonconsulting/accessdiff/issues) for usage questions, bug reports and feature
+requests. Include the commit or version, Python version, command and
+sanitized output. Use synthetic data when sharing examples. Support is
+best-effort through the issue tracker.
+
+For suspected vulnerabilities, use the [security policy](SECURITY.md).

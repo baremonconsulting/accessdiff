@@ -26,8 +26,11 @@ for the identity step. The reserved names are dedicated to this fixture.
 The one-time provisioning statements fail on name collisions. Use a single
 operator session for fixture mutations.
 
-Bind each identity to its own workload identity and configure its matching
-GitHub environment. Restrict each environment to trusted `main` deployments.
+For the upstream GitHub Actions workflow, bind each identity to its own
+workload identity and configure its matching GitHub environment. Restrict each
+environment to trusted `main` deployments. For a local run with separately
+configured key-pair connections, use the
+[AccessDiff CLI guide](../../docs/snowflake-testing.md).
 Store exactly one matching TOML connection profile per environment in
 `ACCESSDIFF_PROFILE_TOML`. The shape follows
 [the example profiles](../profiles.toml). Use the lab's canonical account
@@ -57,8 +60,8 @@ are attached before the three profiles gain access to the ticket table.
 
 ## Live verification
 
-Dispatch **ACD-4 Snowflake reference fixture** from `main` using the full
-approved commit SHA and the prepared phase. The workflow checks the account,
+In the upstream repository, dispatch **ACD-4 Snowflake reference fixture**
+from `main` using the full approved commit SHA and the prepared phase. The workflow checks the account,
 identity, primary role, disabled secondary roles and agent flag before querying
 the tickets on the same connection. Use the same commit, data and expectations
 for all three phases.
@@ -102,7 +105,7 @@ available for a fresh fixture cycle. Repeating the setup from
 ## Local verification
 
 From the repository root, install the package and the pinned fixture-test
-dependency as described in [the main README](../../README.md), then run
+dependency as described in [the contribution guide](../../CONTRIBUTING.md#develop-locally), then run
 
 ```sh
 python -m unittest discover -s tests -p test_reference_fixture.py -v

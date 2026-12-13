@@ -104,14 +104,16 @@ ORDER BY RUN_ID, ATTEMPT, PROFILE, TEST_ID;
 ## Verification
 
 Run the offline suite from the repository root with the pinned fixture
-dependencies described in the [main README](../../README.md). The storage
+dependencies described in the [contribution guide](../../CONTRIBUTING.md). The storage
 tests execute the procedure's Python handler and the result reduction in
 SQLite with a Snowflake syntax adapter.
 
-For a live proof, provide the lab operator's named connection from a
-private Snowflake `connections.toml`. Select the existing approved lab
-account. Assign the three test roles in the table above to the test operator.
-The verification uses separate primary-role sessions with secondary roles disabled.
+For a live proof, install the live dependencies with
+`python -m pip install '.[test]'`. Provide the lab operator's named connection
+from a private Snowflake `connections.toml` outside the checkout. Select the
+existing approved lab account and assign the three test roles above to the
+operator. The verification uses separate primary-role sessions with secondary
+roles disabled. Use `CURRENT_ACCOUNT_NAME()` for `--expected-account`.
 
 ```sh
 python examples/results/check_storage.py \

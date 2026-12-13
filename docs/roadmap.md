@@ -4,6 +4,11 @@ AccessDiff exercises data access in Snowflake using independently verified
 ordinary service and agentic SQL sessions. The reference suite uses synthetic
 data and checks visibility and masking against versioned expectations.
 
+The development checkout includes V1 run reports, a local Streamlit demo,
+and an automated lab that exercises row visibility and masking changes.
+The first release also requires independent reproduction from a clean setup.
+See [changes on the development branch](../CHANGELOG.md).
+
 ## Planned for v0.1.0
 
 - **Reproducible installation and lab.** Document supported Python versions,
@@ -16,7 +21,7 @@ data and checks visibility and masking against versioned expectations.
   sanitized outcomes and verify their storage after both successful and failing
   test runs.
 - **Shared comparison.** Use the same comparison rules in the CLI and the
-  planned Streamlit app. Check that the data, expectations and verified context
+  Streamlit app deployed in Snowflake. Check that the data, expectations and verified context
   are comparable, and show incomplete runs separately.
 - **Release verification.** Repeat the baseline, planned regression and restored
   baseline from a clean setup. Check that a viewer can see the differences in
