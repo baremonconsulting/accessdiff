@@ -32,7 +32,10 @@ PHASES = {"baseline", "regression", "restored"}
 
 def load_suite(path: Path) -> dict:
     document = yaml.safe_load(path.read_text(encoding="utf-8"))
-    if not isinstance(document, dict) or type(document.get("schema_version")) is not int:
+    if (
+        not isinstance(document, dict)
+        or type(document.get("schema_version")) is not int
+    ):
         raise ValueError("invalid fixture suite format")
     if document["schema_version"] != 1:
         raise ValueError("unsupported fixture suite version")
@@ -40,8 +43,10 @@ def load_suite(path: Path) -> dict:
     revisions = document["revisions"]
     if set(revisions) != {"data", "expectations", "baseline_policy"}:
         raise ValueError("incomplete fixture revisions")
-    if any(not isinstance(value, str) or not re.fullmatch(r"[a-z0-9-]+", value)
-           for value in revisions.values()):
+    if any(
+        not isinstance(value, str) or not re.fullmatch(r"[a-z0-9-]+", value)
+        for value in revisions.values()
+    ):
         raise ValueError("invalid fixture revision")
 
     tests = {}
@@ -75,14 +80,19 @@ def load_suite(path: Path) -> dict:
     regression = document["controlled_regression"]
     affected = regression["affected_profiles"]
     missing_ticket = regression["missing_ticket"]
-    if (set(affected) != {"a_service", "a_agent"} or len(affected) != 2
-            or not re.fullmatch(r"[a-z0-9-]+", regression["policy"])
-            or regression["policy"] == revisions["baseline_policy"]):
+    if (
+        set(affected) != {"a_service", "a_agent"}
+        or len(affected) != 2
+        or not re.fullmatch(r"[a-z0-9-]+", regression["policy"])
+        or regression["policy"] == revisions["baseline_policy"]
+    ):
         raise ValueError("invalid controlled regression")
     for name, test in tests.items():
         has_ticket = missing_ticket in test["expect"]["ticket_ids"]
         if has_ticket != (name in affected):
-            raise ValueError("controlled regression does not match the baseline fixture")
+            raise ValueError(
+                "controlled regression does not match the baseline fixture"
+            )
     return {"revisions": revisions, "regression": regression, "tests": tests}
 
 
@@ -97,7 +107,9 @@ def select_profile(document: str, name: str) -> dict[str, str]:
     if any(profile[key] != expected for key, expected in SCOPE.items()):
         raise ContextError("the profile is outside the reference fixture")
     if not re.fullmatch(r"[A-Z0-9_]+-[A-Z0-9_]+", profile["account"]):
-        raise ContextError("the profile requires an uppercase organization-account identifier")
+        raise ContextError(
+            "the profile requires an uppercase organization-account identifier"
+        )
     return profile
 
 
@@ -124,7 +136,9 @@ def main() -> int:
         phase = os.environ["ACCESSDIFF_REFERENCE_PHASE"]
         run = os.environ["GITHUB_RUN_ID"]
         attempt = os.environ["GITHUB_RUN_ATTEMPT"]
-        if phase not in PHASES or not re.fullmatch(r"[1-9][0-9]*:[1-9][0-9]*", f"{run}:{attempt}"):
+        if phase not in PHASES or not re.fullmatch(
+            r"[1-9][0-9]*:[1-9][0-9]*", f"{run}:{attempt}"
+        ):
             raise ContextError("invalid CI phase or run identifier")
         suite = load_suite(FIXTURE / "expectations-v1.yaml")
         profile = select_profile(os.environ.pop("ACCESSDIFF_PROFILE_TOML"), name)
@@ -138,11 +152,20 @@ def main() -> int:
 
         connector = package_version("snowflake-connector-python")
         with snowflake.connector.connect(
-            account=profile["account"], user=profile["user"], role=profile["role"],
-            warehouse=profile["warehouse"], database=profile["database"], schema=profile["schema"],
-            authenticator="WORKLOAD_IDENTITY", workload_identity_provider="OIDC", token=token,
-            login_timeout=25, request_timeout=40, query_timeout=50,
-            connect_timeout=15, retry_timeout=30,
+            account=profile["account"],
+            user=profile["user"],
+            role=profile["role"],
+            warehouse=profile["warehouse"],
+            database=profile["database"],
+            schema=profile["schema"],
+            authenticator="WORKLOAD_IDENTITY",
+            workload_identity_provider="OIDC",
+            token=token,
+            login_timeout=25,
+            request_timeout=40,
+            query_timeout=50,
+            connect_timeout=15,
+            retry_timeout=30,
             session_parameters={
                 "QUERY_TAG": f"ACD4:{run}:{attempt}:{phase}:{name}",
                 "STATEMENT_TIMEOUT_IN_SECONDS": 45,
@@ -160,12 +183,19 @@ def main() -> int:
         return 2
 
     if not matched:
-        print(f"{status} {name} {phase} — unexpected result for the proof phase", file=sys.stderr)
+        print(
+            f"{status} {name} {phase} — unexpected result for the proof phase",
+            file=sys.stderr,
+        )
         return 1
     details = " (expected missing A-002)" if status == "FAIL" else ""
     # Emit a proof only after every row matches the approved synthetic fixture.
-    serialized = json.dumps(rows, ensure_ascii=True, separators=(",", ":")).encode("utf-8")
-    print(f"{status}{details} {name} {phase} — Snowflake {version}, connector {connector}")
+    serialized = json.dumps(rows, ensure_ascii=True, separators=(",", ":")).encode(
+        "utf-8"
+    )
+    print(
+        f"{status}{details} {name} {phase} — Snowflake {version}, connector {connector}"
+    )
     print(f"Verified rows: {len(rows)}, SHA256: {sha256(serialized).hexdigest()}")
     return 0
 

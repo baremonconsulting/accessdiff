@@ -55,8 +55,12 @@ def main():
             elif args.command == "fingerprint":
                 print(config.fingerprint)
             else:
-                print(f"Account {config.account}, primary role {config.roles['owner']}.")
-                print("Planned objects in dependency order, subject to the live ownership and evidence checks.")
+                print(
+                    f"Account {config.account}, primary role {config.roles['owner']}."
+                )
+                print(
+                    "Planned objects in dependency order, subject to the live ownership and evidence checks."
+                )
                 for obj in database.OBJECTS:
                     print(f"{obj.kind} {obj.path(config)}{obj.argument_list()}")
             return 0
@@ -64,45 +68,83 @@ def main():
         current = run.Run.from_env()
         prior = os.environ.get("LAB_RECOVERY_RUN")
         if prior:
-            run.require(args.command in {"verify", "restore", "cleanup"}, "Unsupported recovery operation")
+            run.require(
+                args.command in {"verify", "restore", "cleanup"},
+                "Unsupported recovery operation",
+            )
             current = current.prior(prior)
         if args.command == "verify":
             return 0
         if args.command == "assemble":
-            run.assemble(run.Phase(current, args.phase), args.policy, args.incoming, args.directory)
+            run.assemble(
+                run.Phase(current, args.phase),
+                args.policy,
+                args.incoming,
+                args.directory,
+            )
             return 0
 
         config = current.load_config()
         if args.command == "collect":
-            run.collect(run.Phase(current, args.phase), config, args.profile, args.policy, args.directory)
+            run.collect(
+                run.Phase(current, args.phase),
+                config,
+                args.profile,
+                args.policy,
+                args.directory,
+            )
         elif args.command == "persist":
-            run.persist(run.Phase(current, args.phase), config, args.directory, args.output)
+            run.persist(
+                run.Phase(current, args.phase), config, args.directory, args.output
+            )
         elif args.command == "readback":
             run.readback(current, config, args.incoming, args.output)
         else:
             tag = args.phase if args.command == "policy" else args.command
-            with database.session(config, "owner", current.tag(tag)) as (cursor, server):
+            with database.session(config, "owner", current.tag(tag)) as (
+                cursor,
+                server,
+            ):
                 if args.command == "prepare":
                     foreign = database.prepare(cursor, config, current.marker)
-                    run.write_json(args.output, current.receipt(
-                        "prepared", foreign_control=foreign, runtime=run.metadata(server),
-                    ))
+                    run.write_json(
+                        args.output,
+                        current.receipt(
+                            "prepared",
+                            foreign_control=foreign,
+                            runtime=run.metadata(server),
+                        ),
+                    )
                 elif args.command == "policy":
                     foreign = run.prepared_foreign(current, args.prepared)
-                    database.apply_phase(cursor, config, current.marker, args.phase, foreign)
+                    database.apply_phase(
+                        cursor, config, current.marker, args.phase, foreign
+                    )
                     phase = run.Phase(current, args.phase)
-                    run.write_json(args.output, phase.receipt(
-                        "policy", foreign_control=foreign, runtime=run.metadata(server),
-                        policy_body_sha256=run.policy_hashes(phase, config), inputs_sha256=run.fixture_inputs(),
-                    ))
+                    run.write_json(
+                        args.output,
+                        phase.receipt(
+                            "policy",
+                            foreign_control=foreign,
+                            runtime=run.metadata(server),
+                            policy_body_sha256=run.policy_hashes(phase, config),
+                            inputs_sha256=run.fixture_inputs(),
+                        ),
+                    )
                 elif args.command == "restore":
                     database.restore(cursor, config, current.marker)
                 else:
                     foreign = run.cleanup_foreign(current, args.readback)
                     removed = database.remove(cursor, config, current.marker, foreign)
-                    run.write_json(args.output, current.receipt(
-                        "cleanup", foreign_control=foreign, removed=removed, runtime=run.metadata(server),
-                    ))
+                    run.write_json(
+                        args.output,
+                        current.receipt(
+                            "cleanup",
+                            foreign_control=foreign,
+                            removed=removed,
+                            runtime=run.metadata(server),
+                        ),
+                    )
         print(f"Lab {args.command} completed.")
         return 0
     except LabError as error:

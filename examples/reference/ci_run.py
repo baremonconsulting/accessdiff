@@ -103,9 +103,13 @@ def collect(invocation, name, directory):
             profile["user_type"] = "SERVICE_AGENT"
         with TemporaryDirectory() as work:
             config = Path(work) / "profile.toml"
-            text = "\n".join(f"{key} = {json.dumps(value)}" for key, value in profile.items())
+            text = "\n".join(
+                f"{key} = {json.dumps(value)}" for key, value in profile.items()
+            )
             config.write_text(f"[profiles.{name}]\n{text}\n", encoding="utf-8")
-            code = run(SUITE, config, name, query_tag=invocation.query_tag, report=report)
+            code = run(
+                SUITE, config, name, query_tag=invocation.query_tag, report=report
+            )
     except (OSError, ValueError):
         report.run_error = "CONFIGURATION_ERROR"
         report.write()
@@ -128,7 +132,11 @@ def read_case(item):
     agent = None
     if context is not None:
         agent = context["agent_activated"]
-        if type(agent) is not bool or context["verified"] is not True or context["secondary_roles_disabled"] is not True:
+        if (
+            type(agent) is not bool
+            or context["verified"] is not True
+            or context["secondary_roles_disabled"] is not True
+        ):
             raise ValueError("Invalid verified context")
     if status == "PASS":
         valid = diagnostic is None and agent is not None
@@ -145,7 +153,9 @@ def read_case(item):
     else:
         valid = False
     result = CaseResult(status, diagnostic, agent)
-    if not valid or item != result.summary(item["test_id"], item["profile"], include_query_ids=False):
+    if not valid or item != result.summary(
+        item["test_id"], item["profile"], include_query_ids=False
+    ):
         raise ValueError("Unexpected report fields or outcome")
     return result
 
@@ -158,9 +168,16 @@ def read_report(expected):
         raise ValueError("Report exceeds the size limit")
     report = json.loads(text, object_pairs_hook=unique_object)
     try:
-        if type(report["schema_version"]) is not int or type(report["attempt"]) is not int:
+        if (
+            type(report["schema_version"]) is not int
+            or type(report["attempt"]) is not int
+        ):
             raise ValueError("Invalid report version or attempt")
-        if type(report["complete"]) is not bool or report["run_error"] not in (None, "INTERRUPTED", "CONFIGURATION_ERROR"):
+        if type(report["complete"]) is not bool or report["run_error"] not in (
+            None,
+            "INTERRUPTED",
+            "CONFIGURATION_ERROR",
+        ):
             raise ValueError("Invalid report completion or error")
         results = {}
         for case in report["results"]:
@@ -172,9 +189,15 @@ def read_report(expected):
                 check_phase.IDENTITIES[key[1]][1] == "SERVICE_AGENT"
             ):
                 raise ValueError("Report context does not match the reference profile")
-            if expected.selected_profile not in (None, key[1]) and result.status != "NOT_RUN":
+            if (
+                expected.selected_profile not in (None, key[1])
+                and result.status != "NOT_RUN"
+            ):
                 raise ValueError("Report includes tests from an unselected profile")
-            if result.diagnostic == "INTERRUPTED" and report["run_error"] != "INTERRUPTED":
+            if (
+                result.diagnostic == "INTERRUPTED"
+                and report["run_error"] != "INTERRUPTED"
+            ):
                 raise ValueError("Missing interruption status")
             results[key] = result
         if results.keys() != expected.results.keys():
@@ -182,7 +205,9 @@ def read_report(expected):
         expected.results = {key: results[key] for key in expected.results}
         expected.run_error = report["run_error"]
         # Compare closed provenance and manifest fields as well as the derived outcome.
-        report["results"] = sorted(report["results"], key=lambda case: (case["profile"], case["test_id"]))
+        report["results"] = sorted(
+            report["results"], key=lambda case: (case["profile"], case["test_id"])
+        )
         canonical = expected.summary()
         canonical["results"].sort(key=lambda case: (case["profile"], case["test_id"]))
         if report != canonical:
@@ -200,8 +225,12 @@ def profile_completion(report, profile, marker):
         marker_text = marker.read_text(encoding="ascii")
     except FileNotFoundError:
         return "INTERRUPTED"
-    expected_exit = 2 if error or "NOT_RUN" in states else max(EXIT_CODES[s] for s in states)
-    if marker_text not in ("0\n", "1\n", "2\n") or marker_text.strip() != str(expected_exit):
+    expected_exit = (
+        2 if error or "NOT_RUN" in states else max(EXIT_CODES[s] for s in states)
+    )
+    if marker_text not in ("0\n", "1\n", "2\n") or marker_text.strip() != str(
+        expected_exit
+    ):
         return "CONFIGURATION_ERROR"
     if "NOT_RUN" in states and error is None:
         return "INTERRUPTED"
@@ -230,8 +259,13 @@ def assemble(invocation, incoming, destination, *, prefix="acd8"):
         if problem is not None:
             errors.add(problem)
         profile_states[profile] = problem or "RECEIVED"
-        combined.results.update((key, result) for key, result in shard.results.items() if key[1] == profile)
-    combined.run_error = next((error for error in ("CONFIGURATION_ERROR", "INTERRUPTED") if error in errors), None)
+        combined.results.update(
+            (key, result) for key, result in shard.results.items() if key[1] == profile
+        )
+    combined.run_error = next(
+        (error for error in ("CONFIGURATION_ERROR", "INTERRUPTED") if error in errors),
+        None,
+    )
     if not combined.write():
         raise OSError("Could not save final report")
     return combined.summary(), profile_states
@@ -247,13 +281,17 @@ def report_digest(path):
 
 def render_summary(invocation, report, profile_states):
     message = [
-        f"## AccessDiff reference run — {report['status']}", "",
+        f"## AccessDiff reference run — {report['status']}",
+        "",
         f"Run {report['run_id']}, attempt {report['attempt']}, phase {invocation.phase}.",
-        f"Source revision `{report['tool']['revision']}`.", "",
+        f"Source revision `{report['tool']['revision']}`.",
+        "",
         "| Profile | Artifact | Test | Result | Diagnostic |",
         "| --- | --- | --- | --- | --- |",
     ]
-    for result in sorted(report["results"], key=lambda test: (test["profile"], test["test_id"])):
+    for result in sorted(
+        report["results"], key=lambda test: (test["profile"], test["test_id"])
+    ):
         profile = result["profile"]
         diagnostic = result["diagnostic"] or "—"
         message.append(
@@ -269,7 +307,9 @@ def writer_profile(document):
     if profiles.keys() != {WRITER_PROFILE}:
         raise ValueError("Expected the dedicated writer profile")
     profile = profiles[WRITER_PROFILE]
-    if not ACCOUNT.fullmatch(profile["account"]) or any(profile[key] != val for key, val in WRITER_SCOPE.items()):
+    if not ACCOUNT.fullmatch(profile["account"]) or any(
+        profile[key] != val for key, val in WRITER_SCOPE.items()
+    ):
         raise ValueError("Writer profile is outside the result store")
     return profile
 
@@ -297,7 +337,9 @@ def writer_oidc_diagnostic(token, account):
         "sub": claims.get("sub") == WRITER_OIDC_SUBJECT,
         "aud": isinstance(audience, list) and expected_audience in audience,
     }
-    checks = ", ".join(f"{key}={'yes' if match else 'no'}" for key, match in matches.items())
+    checks = ", ".join(
+        f"{key}={'yes' if match else 'no'}" for key, match in matches.items()
+    )
     return f"Writer OIDC claims match — {checks}"
 
 
@@ -311,8 +353,10 @@ class WriterImportError(ValueError):
         sqlstate = getattr(cause, "sqlstate", None)
         self.code = (
             f" ({errno}/{sqlstate})"
-            if type(errno) is int and 0 < errno <= 999999
-            and isinstance(sqlstate, str) and re.fullmatch(r"[A-Z0-9]{5}", sqlstate)
+            if type(errno) is int
+            and 0 < errno <= 999999
+            and isinstance(sqlstate, str)
+            and re.fullmatch(r"[A-Z0-9]{5}", sqlstate)
             else ""
         )
 
@@ -323,7 +367,9 @@ def persist(invocation, path):
         # Check provenance before requesting a token or opening a Snowflake session.
         report = read_report(invocation.report(path)).summary()
         phase = "writer profile"
-        profile = writer_profile(tomllib.loads(os.environ.pop("ACCESSDIFF_PROFILE_TOML", "")))
+        profile = writer_profile(
+            tomllib.loads(os.environ.pop("ACCESSDIFF_PROFILE_TOML", ""))
+        )
         phase = "Snowflake connector"
         import snowflake.connector
 
@@ -331,14 +377,24 @@ def persist(invocation, path):
         phase = "GitHub OIDC"
         token = github_id_token(profile["account"])
         phase = "Snowflake WIF login"
-        with closing(snowflake.connector.connect(
-            **settings, connection_name=None, authenticator="WORKLOAD_IDENTITY", workload_identity_provider="OIDC",
-            token=token, paramstyle="qmark", login_timeout=25, connect_timeout=15, request_timeout=40,
-            retry_timeout=30, session_parameters={
-                "QUERY_TAG": f"{invocation.query_tag}:{WRITER_PROFILE}",
-                "STATEMENT_TIMEOUT_IN_SECONDS": 45,
-            },
-        )) as connection:
+        with closing(
+            snowflake.connector.connect(
+                **settings,
+                connection_name=None,
+                authenticator="WORKLOAD_IDENTITY",
+                workload_identity_provider="OIDC",
+                token=token,
+                paramstyle="qmark",
+                login_timeout=25,
+                connect_timeout=15,
+                request_timeout=40,
+                retry_timeout=30,
+                session_parameters={
+                    "QUERY_TAG": f"{invocation.query_tag}:{WRITER_PROFILE}",
+                    "STATEMENT_TIMEOUT_IN_SECONDS": 45,
+                },
+            )
+        ) as connection:
             phase = "Snowflake writer context"
             with closing(connection.cursor()) as cursor:
                 server = verify_context(cursor, profile)
@@ -352,7 +408,9 @@ def persist(invocation, path):
         if phase == "Snowflake WIF login" and getattr(error, "errno", None) == 394729:
             diagnostic = writer_oidc_diagnostic(token, profile["account"])
         raise WriterImportError(phase, error, diagnostic) from None
-    print(f"Stored {report['run_id']} attempt {report['attempt']} as {report['status']}.")
+    print(
+        f"Stored {report['run_id']} attempt {report['attempt']} as {report['status']}."
+    )
     print(f"Snowflake {server}, connector {version('snowflake-connector-python')}")
     return EXIT_CODES.get(report["status"], 2)
 
@@ -379,7 +437,9 @@ def main(argv=None):
             report, states = assemble(invocation, args.incoming, args.destination)
             if output := os.environ.get("GITHUB_OUTPUT"):
                 with Path(output).open("a", encoding="utf-8") as stream:
-                    print(f"report_sha256={report_digest(args.destination)}", file=stream)
+                    print(
+                        f"report_sha256={report_digest(args.destination)}", file=stream
+                    )
             text = render_summary(invocation, report, states)
             print(text)
             if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
@@ -396,7 +456,10 @@ def main(argv=None):
         return 2
     except Exception:
         # GitHub logs may be public. Provider errors can contain private identifiers.
-        print(f"ERROR {args.command} — reference CI step could not finish", file=sys.stderr)
+        print(
+            f"ERROR {args.command} — reference CI step could not finish",
+            file=sys.stderr,
+        )
         return 2
 
 

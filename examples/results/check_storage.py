@@ -31,7 +31,9 @@ TOOL_REVISION, DATA_REVISION, EXPECTATIONS_REVISION, BASELINE_POLICY_REVISION,
 POLICY_REVISION, CONTEXT_REVISION, RUN_STATUS, COMPLETE, RUN_DIAGNOSTIC,
 REQUIRED_PROFILE_COUNT, MISSING_PROFILE_COUNT, REQUIRED_TEST_COUNT,
 FINISHED_TEST_COUNT, PROFILE, PROFILE_REPORTED, TEST_ID, TEST_STATUS,
-DIAGNOSTIC, CONTEXT_VERIFIED, SECONDARY_ROLES_DISABLED, AGENT_ACTIVATED""".replace("\n", " ").split(", ")
+DIAGNOSTIC, CONTEXT_VERIFIED, SECONDARY_ROLES_DISABLED, AGENT_ACTIVATED""".replace(
+    "\n", " "
+).split(", ")
 BASE_SQL = f"SELECT * FROM {RESULTS} WHERE RUN_ID = ? AND ATTEMPT = ? ORDER BY PROFILE, TEST_ID"
 REFERENCE_OUTCOMES = {
     "pass": ("PASS", 0, ("PASS", "PASS", "PASS")),
@@ -61,28 +63,41 @@ def select_profile(report, alias):
     shard.update(selected_profile=alias, status="INCOMPLETE", complete=False)
     for result in shard["results"]:
         if result["profile"] != alias:
-            result.update(status="NOT_RUN", diagnostic=None, context=None, query_id=None)
+            result.update(
+                status="NOT_RUN", diagnostic=None, context=None, query_id=None
+            )
     return shard
 
 
 @contextmanager
 def session(connect, config, role, tag, account):
     with (
-        closing(connect(
-            **dict(config, role=role, warehouse=WAREHOUSE),
-            application="AccessDiff_acd7_proof", paramstyle="qmark", login_timeout=25,
-            network_timeout=80, session_parameters={
-                "QUERY_TAG": tag, "USE_CACHED_RESULT": False,
-                "STATEMENT_TIMEOUT_IN_SECONDS": 55, "LOCK_TIMEOUT": 30,
-            },
-        )) as conn,
+        closing(
+            connect(
+                **dict(config, role=role, warehouse=WAREHOUSE),
+                application="AccessDiff_acd7_proof",
+                paramstyle="qmark",
+                login_timeout=25,
+                network_timeout=80,
+                session_parameters={
+                    "QUERY_TAG": tag,
+                    "USE_CACHED_RESULT": False,
+                    "STATEMENT_TIMEOUT_IN_SECONDS": 55,
+                    "LOCK_TIMEOUT": 30,
+                },
+            )
+        ) as conn,
         closing(conn.cursor()) as cursor,
     ):
         cursor.execute("USE SECONDARY ROLES NONE")
         active_account, active_role, secondary = cursor.execute(
             "SELECT CURRENT_ACCOUNT_NAME(), CURRENT_ROLE(), CURRENT_SECONDARY_ROLES()"
         ).fetchone()
-        require(active_account == account and active_role == role and secondary_roles_disabled(secondary))
+        require(
+            active_account == account
+            and active_role == role
+            and secondary_roles_disabled(secondary)
+        )
         yield cursor
 
 
@@ -110,12 +125,16 @@ def denied(cursor, sql, database_error, bindings=None):
     except database_error as error:
         # Positive checks through authorized roles establish object existence.
         # Snowflake may hide the object from a role without USAGE or SELECT.
-        require(error.sqlstate == "42501" or (error.errno, error.sqlstate) in {
-            (2003, "02000"),
-            (2003, "42S02"),
-            (2043, "02000"),
-            (2141, "42601"),
-        })
+        require(
+            error.sqlstate == "42501"
+            or (error.errno, error.sqlstate)
+            in {
+                (2003, "02000"),
+                (2003, "42S02"),
+                (2043, "02000"),
+                (2141, "42601"),
+            }
+        )
     else:
         raise VerificationError
 
@@ -130,7 +149,9 @@ def prove(connect, database_error, config, tag, label, account):
         require(post(writer, full) == "ACCEPTED")
         require(post(writer, full) == "ACCEPTED")
         for example in ("fail", "error", "incomplete"):
-            require(post(writer, ad_hoc_report(example, f"{label}-{example}")) == "ACCEPTED")
+            require(
+                post(writer, ad_hoc_report(example, f"{label}-{example}")) == "ACCEPTED"
+            )
         require(post(writer, ad_hoc_report("pass", run_id, 2)) == "ACCEPTED")
         invalid = ad_hoc_report("pass", label + "-rejected")
         invalid["results"][0]["contact_value"] = "PRIVATE_CONTACT"
@@ -149,7 +170,9 @@ def prove(connect, database_error, config, tag, label, account):
         for example, expected in REFERENCE_OUTCOMES.items():
             verify_outcome(rows(viewer, f"{label}-{example}"), *expected)
         pending = rows(viewer, f"{label}-incomplete")
-        require({row[18] for row in pending if not row[19]} == {"a_service", "b_service"})
+        require(
+            {row[18] for row in pending if not row[19]} == {"a_service", "b_service"}
+        )
         retry = rows(viewer, run_id, 2)
         verify_outcome(retry, "PASS", 0, ["PASS"] * 3)
         require({row[2] for row in retry} == {1})
@@ -162,7 +185,9 @@ def prove(connect, database_error, config, tag, label, account):
 
     with role_session(LAB_READER) as reader:
         # WHERE FALSE proves object access without returning any ticket.
-        require(not reader.execute(f"SELECT TICKET_ID FROM {TICKETS} WHERE 1=0").fetchall())
+        require(
+            not reader.execute(f"SELECT TICKET_ID FROM {TICKETS} WHERE 1=0").fetchall()
+        )
         denied(reader, f"SELECT 1 FROM {RESULTS} WHERE 1=0", database_error)
         denied(reader, f"CALL {PROC}(?)", database_error, ("{}",))
     print("PASS fixture reader can read only its own test surface")
@@ -194,7 +219,11 @@ def object_exists(cursor, statement, name):
 def provision(connect, config, tag, account):
     with session(connect, config, "ACCOUNTADMIN", tag, account) as admin:
         require(object_exists(admin, f"SHOW WAREHOUSES LIKE '{WAREHOUSE}'", WAREHOUSE))
-        require(not object_exists(admin, "SHOW DATABASES LIKE 'ACCESSDIFF_ACD7'", "ACCESSDIFF_ACD7"))
+        require(
+            not object_exists(
+                admin, "SHOW DATABASES LIKE 'ACCESSDIFF_ACD7'", "ACCESSDIFF_ACD7"
+            )
+        )
         for role in (OWNER, WRITER, VIEWER):
             require(not object_exists(admin, f"SHOW ROLES LIKE '{role}'", role))
 
@@ -208,16 +237,30 @@ def provision(connect, config, tag, account):
             if path.name.startswith("00-"):
                 continue
             with path.open(encoding="utf-8") as script:
-                for cursor in owner.connection.execute_stream(script, remove_comments=True):
+                for cursor in owner.connection.execute_stream(
+                    script, remove_comments=True
+                ):
                     cursor.close()
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--connections", type=Path, required=True, help="private connections TOML")
-    parser.add_argument("--connection", required=True, help="name of lab test operator profile")
-    parser.add_argument("--expected-account", required=True, help="exact CURRENT_ACCOUNT_NAME() of the lab")
-    parser.add_argument("--provision", action="store_true", help="install the objects without running the proof")
+    parser.add_argument(
+        "--connections", type=Path, required=True, help="private connections TOML"
+    )
+    parser.add_argument(
+        "--connection", required=True, help="name of lab test operator profile"
+    )
+    parser.add_argument(
+        "--expected-account",
+        required=True,
+        help="exact CURRENT_ACCOUNT_NAME() of the lab",
+    )
+    parser.add_argument(
+        "--provision",
+        action="store_true",
+        help="install the objects without running the proof",
+    )
     args = parser.parse_args()
     phase = "configuration"
     logging.disable(logging.CRITICAL)
@@ -231,7 +274,10 @@ def main():
         # The connector resolves credentials without exposing them in output.
         require(isinstance(profile, dict) and "account" in profile)
         expected_account = args.expected_account.upper()
-        config = {"connection_name": args.connection, "connections_file_path": str(connections_file)}
+        config = {
+            "connection_name": args.connection,
+            "connections_file_path": str(connections_file),
+        }
         label = "acd7-" + uuid.uuid4().hex
         tag = label + "-verification"
         if args.provision:
@@ -246,7 +292,11 @@ def main():
         # The exception text may include session data or internal identifiers.
         sqlstate = str(getattr(error, "sqlstate", ""))
         errno = getattr(error, "errno", None)
-        code = f" ({sqlstate}/{errno})" if sqlstate.isalnum() and isinstance(errno, int) else ""
+        code = (
+            f" ({sqlstate}/{errno})"
+            if sqlstate.isalnum() and isinstance(errno, int)
+            else ""
+        )
         print(f"ERROR {phase}{code}", file=sys.stderr)
         return 2
     print(f"Verification run: {label}")

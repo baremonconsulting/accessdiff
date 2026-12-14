@@ -12,7 +12,9 @@ from tempfile import NamedTemporaryFile
 
 LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 TOOL_REVISION = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
-QUERY_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE | re.ASCII)
+QUERY_ID = re.compile(
+    r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE | re.ASCII
+)
 
 DEVIATION_MESSAGES = {
     "ROW_COUNT_MISMATCH": "row count differs",
@@ -59,7 +61,15 @@ class CaseResult:
 
 class RunReport:
     def __init__(
-        self, path, *, run_id, attempt, tool_revision, policy_revision, context_revision, include_query_ids,
+        self,
+        path,
+        *,
+        run_id,
+        attempt,
+        tool_revision,
+        policy_revision,
+        context_revision,
+        include_query_ids,
     ):
         self.path = path
         self.run_id = run_id
@@ -84,13 +94,17 @@ class RunReport:
 
     def plan(self, suite, selected):
         self.revisions.update(suite.revisions)
-        self.results = {(case.id, case.profile): CaseResult("NOT_RUN") for case in suite.cases}
+        self.results = {
+            (case.id, case.profile): CaseResult("NOT_RUN") for case in suite.cases
+        }
         if any(profile == selected for _, profile in self.results):
             self.selected_profile = selected
 
     def summary(self) -> dict:
         statuses = {result.status for result in self.results.values()}
-        complete = self.run_error is None and bool(statuses) and "NOT_RUN" not in statuses
+        complete = (
+            self.run_error is None and bool(statuses) and "NOT_RUN" not in statuses
+        )
         status = "INCOMPLETE"
         if complete:
             status = complete_status(statuses)
@@ -116,7 +130,11 @@ class RunReport:
         temporary = None
         try:
             with NamedTemporaryFile(
-                mode="w", encoding="utf-8", newline="\n", dir=self.path.parent, delete=False,
+                mode="w",
+                encoding="utf-8",
+                newline="\n",
+                dir=self.path.parent,
+                delete=False,
             ) as stream:
                 temporary = Path(stream.name)
                 json.dump(self.summary(), stream, ensure_ascii=True, indent=2)

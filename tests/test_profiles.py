@@ -15,7 +15,9 @@ class ProfileChecks(unittest.TestCase):
         profiles = tomllib.loads(EXAMPLE.read_text(encoding="utf-8"))["profiles"]
         service, agent = profiles["service"], profiles["service_agent"]
         self.assertEqual(count_profiles(EXAMPLE), 2)
-        self.assertEqual((service["user_type"], agent["user_type"]), ("SERVICE", "SERVICE_AGENT"))
+        self.assertEqual(
+            (service["user_type"], agent["user_type"]), ("SERVICE", "SERVICE_AGENT")
+        )
         self.assertNotEqual(service["user"], agent["user"])
         self.assertEqual(service["role"], agent["role"])
 
@@ -30,11 +32,16 @@ class ProfileChecks(unittest.TestCase):
             ("[profiles", "not valid TOML"),
             (b"\xff", "not valid TOML"),
             ("[profiles]", "non-empty profiles table"),
-            ('[profiles.service]\nuser = "EXAMPLE_USER"\n', "documented connection fields"),
+            (
+                '[profiles.service]\nuser = "EXAMPLE_USER"\n',
+                "documented connection fields",
+            ),
         ):
             with self.subTest(text=text), TemporaryDirectory() as directory:
                 path = Path(directory) / "fictitious.toml"
-                path.write_bytes(text.encode("utf-8") if isinstance(text, str) else text)
+                path.write_bytes(
+                    text.encode("utf-8") if isinstance(text, str) else text
+                )
                 stderr = StringIO()
                 with redirect_stderr(stderr):
                     self.assertEqual(main(["check-profiles", str(path)]), 2)
@@ -43,7 +50,10 @@ class ProfileChecks(unittest.TestCase):
     def test_cli_rejects_unused_fields_without_printing_values(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "fictitious.toml"
-            path.write_text(EXAMPLE.read_text(encoding="utf-8") + 'token = "FICTITIOUS_VALUE"\n', encoding="utf-8")
+            path.write_text(
+                EXAMPLE.read_text(encoding="utf-8") + 'token = "FICTITIOUS_VALUE"\n',
+                encoding="utf-8",
+            )
             stderr = StringIO()
             with redirect_stderr(stderr):
                 self.assertEqual(main(["check-profiles", str(path)]), 2)

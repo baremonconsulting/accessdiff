@@ -24,22 +24,33 @@ class ComparisonTests(unittest.TestCase):
         self.regression = example("fail")
 
     def test_pairs_by_profile_and_test_and_allows_different_policy(self):
-        candidate = replace(self.regression, outcomes=dict(reversed(list(self.regression.outcomes.items()))))
+        candidate = replace(
+            self.regression,
+            outcomes=dict(reversed(list(self.regression.outcomes.items()))),
+        )
         result = compare_runs(self.baseline, candidate)
         self.assertNotEqual(self.baseline.policy_revision, candidate.policy_revision)
         self.assertEqual(result.differences, ())
         self.assertEqual(
             {(row.profile, row.test_id): row.change for row in result.rows},
-            {AGENT_KEY: Change.REGRESSION, SERVICE_KEY: Change.REGRESSION, CONTROL_KEY: Change.UNCHANGED},
+            {
+                AGENT_KEY: Change.REGRESSION,
+                SERVICE_KEY: Change.REGRESSION,
+                CONTROL_KEY: Change.UNCHANGED,
+            },
         )
         self.assertEqual(result.rows[0].candidate.diagnostic, "ROW_COUNT_MISMATCH")
         self.assertEqual(result.rows[0].baseline.agent_activated, True)
 
     def test_context_is_checked_even_when_context_labels_match(self):
         outcomes = self.regression.outcomes | {
-            AGENT_KEY: replace(self.regression.outcomes[AGENT_KEY], agent_activated=False),
+            AGENT_KEY: replace(
+                self.regression.outcomes[AGENT_KEY], agent_activated=False
+            ),
         }
-        result = compare_runs(self.baseline, replace(self.regression, outcomes=outcomes))
+        result = compare_runs(
+            self.baseline, replace(self.regression, outcomes=outcomes)
+        )
         self.assertEqual(result.differences, ())
         self.assertEqual(result.rows[0].change, Change.INCOMPARABLE)
         self.assertIn("agent flag differs", result.rows[0].reason)
@@ -52,7 +63,9 @@ class ComparisonTests(unittest.TestCase):
                     candidate = replace(self.regression, **{field: revision})
                     result = compare_runs(self.baseline, candidate)
                     self.assertEqual(len(result.differences), 1)
-                    self.assertEqual({row.change for row in result.rows}, {Change.INCOMPARABLE})
+                    self.assertEqual(
+                        {row.change for row in result.rows}, {Change.INCOMPARABLE}
+                    )
         unknown_base = replace(self.baseline, context_revision=None)
         unknown_candidate = replace(self.regression, context_revision=None)
         result = compare_runs(unknown_base, unknown_candidate)
@@ -72,7 +85,9 @@ class ComparisonTests(unittest.TestCase):
     def test_changed_manifest_reveals_missing_test_and_prevents_false_parity(self):
         outcomes = dict(self.regression.outcomes)
         del outcomes[CONTROL_KEY]
-        result = compare_runs(self.baseline, replace(self.regression, outcomes=outcomes))
+        result = compare_runs(
+            self.baseline, replace(self.regression, outcomes=outcomes)
+        )
         self.assertIn("The planned test sets differ.", result.differences)
         self.assertEqual(
             [row.change for row in result.rows],
@@ -88,7 +103,8 @@ class ComparisonTests(unittest.TestCase):
         revised = replace(
             operational_error,
             context_revision="broken-context",
-            outcomes=operational_error.outcomes | {AGENT_KEY: CaseOutcome("ERROR", "CONTEXT_ERROR", None)},
+            outcomes=operational_error.outcomes
+            | {AGENT_KEY: CaseOutcome("ERROR", "CONTEXT_ERROR", None)},
         )
         result = compare_runs(self.baseline, revised)
         self.assertEqual(result.rows[0].change, Change.ERROR)
@@ -150,12 +166,16 @@ class ReportV1Tests(unittest.TestCase):
                 self.doc["revisions"][field] = original
 
     def test_rejects_duplicate_fields(self):
-        self.path.write_text('{"schema_version": 2, "schema_version": 1}', encoding="utf-8")
+        self.path.write_text(
+            '{"schema_version": 2, "schema_version": 1}', encoding="utf-8"
+        )
         with self.assertRaisesRegex(ValueError, "Repeated report field"):
             read_report_v1(self.path)
 
     def test_valid_configuration_failure_is_visible_without_an_outcome(self):
-        self.doc.update(complete=False, status="INCOMPLETE", run_error="CONFIGURATION_ERROR")
+        self.doc.update(
+            complete=False, status="INCOMPLETE", run_error="CONFIGURATION_ERROR"
+        )
         self.doc.update(required_profiles=[], results=[], selected_profile=None)
         self.doc["revisions"].update(data=None, expectations=None, baseline_policy=None)
         report = self.read_doc()
