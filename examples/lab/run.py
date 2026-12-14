@@ -8,22 +8,35 @@ from hashlib import sha256
 from importlib.metadata import version
 
 from accessdiff.evaluation import RowExpectation
-from accessdiff.report import RunReport, valid_timestamp
+from accessdiff.report import RunReport, RunSummaryV2, valid_timestamp
+from accessdiff.report_assembly import (
+    EXIT_NAME,
+    REPORT_NAME,
+    assemble_profiles,
+    read_report,
+    report_digest,
+    unique_object,
+)
+from accessdiff.report_storage import import_report, store_report
 from accessdiff.runner import EXIT_CODES, run_case
 from accessdiff.suite import ExpectationCase, load_suite
 
 from examples.lab import database
 from examples.lab.config import Config, READER_TYPES, digest, match, require
-from examples.reference import ci_run
+from examples.reference.ci_run import render_summary
 from examples.reports.contract import scoped_examples
 
 WORKFLOW = ".github/workflows/lab-lifecycle.yml"
-SUITE = ci_run.SUITE.with_name("expectations-v2.yaml")
+SUITE = database.REFERENCE_SQL.parent / "expectations-v2.yaml"
 COMMIT = r"[0-9a-f]{40}"
 HASH = r"[0-9a-f]{64}"
 RUN_ID = r"[1-9][0-9]{0,37}"
 EVIDENCE_SIZE = 1024 * 1024
 A_PROFILES = {"a_service", "a_agent"}
+AGENT_FLAGS = {name: kind == "SERVICE_AGENT" for name, kind in READER_TYPES.items()}
+MISSING_PROFILE = "a_agent"
+MISSING_REPORT = "missing-profile.json"
+MISSING_RUN_SUFFIX = "-missing-profile"
 
 
 @dataclass(frozen=True)
@@ -135,6 +148,15 @@ class Phase:
         return f"lab-{self.phase}"
 
 
+@dataclass(frozen=True)
+class ArchivedPhase:
+    report: RunSummaryV2
+    sha256: str
+    qualified: bool
+    foreign_control: str
+    missing_profile: tuple[RunSummaryV2, str] | None = None
+
+
 def write_json(path, value):
     with path.open("x", encoding="utf-8") as stream:
         json.dump(value, stream, ensure_ascii=True, indent=2, sort_keys=True)
@@ -145,7 +167,7 @@ def read_json(path):
     with path.open(encoding="utf-8") as stream:
         data = stream.read(EVIDENCE_SIZE + 1)
     require(len(data) <= EVIDENCE_SIZE, "Lab evidence exceeds the size limit")
-    return json.loads(data, object_pairs_hook=ci_run.unique_object)
+    return json.loads(data, object_pairs_hook=unique_object)
 
 
 def metadata(server):
@@ -187,7 +209,7 @@ def prepared_recovery_receipt(original, recovery, prepared, artifact_id):
     return original.receipt(
         "prepared-recovery",
         foreign_control=prepared_foreign(original, prepared),
-        prepared_sha256=ci_run.report_digest(prepared),
+        prepared_sha256=report_digest(prepared),
         artifact_id=artifact_id,
         recovery_run_id=recovery.number,
         recovery_source_revision=recovery.revision,
@@ -353,7 +375,7 @@ def expected_rows(case, phase):
 
 def collect(phase, config, profile, policy_path, directory):
     verify_policy_artifact(phase, policy_path, config)
-    report = phase.report(directory / ci_run.REPORT_NAME, profile)
+    report = phase.report(directory / REPORT_NAME, profile)
     require(report.write(), "Could not checkpoint the profile report")
     suite = load_suite(SUITE)
     case = next(case for case in suite.cases if case.profile == profile)
@@ -383,7 +405,7 @@ def collect(phase, config, profile, policy_path, directory):
         report.run_error = "INTERRUPTED"
     report.results[case.id, profile] = result
     require(report.finish(), "Could not finalize the profile result")
-    (directory / ci_run.EXIT_NAME).write_text(
+    (directory / EXIT_NAME).write_text(
         f"{EXIT_CODES[result.status]}\n", encoding="ascii"
     )
     diagnostic = expected_deviation(phase.phase, profile)
@@ -399,8 +421,8 @@ def collect(phase, config, profile, policy_path, directory):
         phase.receipt(
             "profile",
             profile=profile,
-            report_sha256=ci_run.report_digest(report.path),
-            policy_evidence_sha256=ci_run.report_digest(policy_path),
+            report_sha256=report_digest(report.path),
+            policy_evidence_sha256=report_digest(policy_path),
             runtime=observation,
             matching_rows=len(desired_rows),
         ),
@@ -438,9 +460,15 @@ def qualifies(phase, report):
 
 def assemble(phase, policy_path, incoming, directory):
     foreign = verify_policy_artifact(phase, policy_path)
-    policy_digest = ci_run.report_digest(policy_path)
-    report_path = directory / ci_run.REPORT_NAME
-    report, states = ci_run.assemble(phase, incoming, report_path, prefix=phase.prefix)
+    policy_digest = report_digest(policy_path)
+    report_path = directory / REPORT_NAME
+    artifacts = {
+        profile: incoming / f"{phase.prefix}-profile-{profile}-{phase.attempt}"
+        for profile in READER_TYPES
+    }
+    assembly = assemble_profiles(phase.report(report_path), artifacts, AGENT_FLAGS)
+    require(assembly.report.write(), "Could not save final report")
+    report, states = assembly.report.summary(), assembly.profile_states
     qualified = qualifies(phase, report) and all(
         state == "RECEIVED" for state in states.values()
     )
@@ -449,14 +477,14 @@ def assemble(phase, policy_path, incoming, directory):
             result["profile"]: result["runtime"] for result in report["results"]
         }
         for case in load_suite(SUITE).cases:
-            shard = incoming / f"{phase.prefix}-profile-{case.profile}-1"
+            shard = artifacts[case.profile]
             try:
                 observation = read_json(shard / "observation.json")
                 runtime = observation.get("runtime")
                 expected = phase.receipt(
                     "profile",
                     profile=case.profile,
-                    report_sha256=ci_run.report_digest(shard / ci_run.REPORT_NAME),
+                    report_sha256=assembly.profile_digests[case.profile],
                     policy_evidence_sha256=policy_digest,
                     runtime=runtime,
                     matching_rows=len(expected_rows(case, phase.phase)),
@@ -466,31 +494,74 @@ def assemble(phase, policy_path, incoming, directory):
                 )
             except (OSError, ValueError, AttributeError):
                 qualified = False
+    fields = {}
+    if phase.phase == "baseline" and qualified:
+        subset = {
+            profile: path
+            for profile, path in artifacts.items()
+            if profile != MISSING_PROFILE
+        }
+        incomplete = assemble_profiles(
+            phase.report(directory / MISSING_REPORT), subset, AGENT_FLAGS
+        )
+        require(
+            incomplete.profile_digests
+            == {profile: assembly.profile_digests[profile] for profile in subset}
+            and qualifies_missing_profile(incomplete.report.summary()),
+            "The missing-profile report does not match the baseline shards",
+        )
+        incomplete.report.run_id += MISSING_RUN_SUFFIX
+        require(
+            incomplete.report.write(), "Could not archive the missing-profile report"
+        )
+        fields["missing_profile_sha256"] = report_digest(incomplete.report.path)
     write_json(
         directory / "qualification.json",
         phase.receipt(
             "qualification",
             qualified=qualified,
-            report_sha256=ci_run.report_digest(report_path),
+            report_sha256=report_digest(report_path),
             policy_evidence_sha256=policy_digest,
             foreign_control=foreign,
+            **fields,
         ),
     )
-    print(ci_run.render_summary(phase, report, states))
+    print(render_summary(phase, report, states))
+
+
+def qualifies_missing_profile(report):
+    return (
+        report["status"] == "INCOMPLETE"
+        and report["complete"] is False
+        and report["run_error"] is None
+        and report["finished_at"] is None
+        and {row["profile"]: row["status"] for row in report["results"]}
+        == {
+            profile: "NOT_RUN" if profile == MISSING_PROFILE else "PASS"
+            for profile in READER_TYPES
+        }
+    )
 
 
 def checked_report(phase, directory):
-    path = directory / ci_run.REPORT_NAME
+    path = directory / REPORT_NAME
     qualification = read_json(directory / "qualification.json")
-    report = ci_run.read_report(phase.report(path)).summary()
-    sha = ci_run.report_digest(path)
+    expected_sha = qualification.get("report_sha256")
+    require(match(HASH, expected_sha), "Missing the archived report digest")
+    validated, sha = read_report(
+        phase.report(path), AGENT_FLAGS, expected_sha256=expected_sha
+    )
+    report = validated.summary()
     qualified = qualification.get("qualified")
     policy_sha = qualification.get("policy_evidence_sha256")
     foreign = qualification.get("foreign_control")
+    missing_sha = qualification.get("missing_profile_sha256")
+    has_missing_profile = phase.phase == "baseline" and qualified is True
     require(
         type(qualified) is bool
         and match(HASH, foreign)
         and match(HASH, policy_sha)
+        and (match(HASH, missing_sha) if has_missing_profile else missing_sha is None)
         and qualification
         == phase.receipt(
             "qualification",
@@ -498,11 +569,22 @@ def checked_report(phase, directory):
             report_sha256=sha,
             policy_evidence_sha256=policy_sha,
             foreign_control=foreign,
+            **({"missing_profile_sha256": missing_sha} if has_missing_profile else {}),
         )
         and (not qualified or qualifies(phase, report)),
         "Archived report or qualification does not match the phase",
     )
-    return report, sha, qualified, foreign
+    missing_profile = None
+    if has_missing_profile:
+        expected = phase.report(directory / MISSING_REPORT)
+        expected.run_id += MISSING_RUN_SUFFIX
+        missing, digest = read_report(
+            expected, AGENT_FLAGS, expected_sha256=missing_sha
+        )
+        result = missing.summary()
+        require(qualifies_missing_profile(result), "Unexpected missing-profile report")
+        missing_profile = (result, digest)
+    return ArchivedPhase(report, sha, qualified, foreign, missing_profile)
 
 
 def legacy_report(report):
@@ -522,8 +604,8 @@ def legacy_report(report):
 
 def store_contract_examples(cursor, config, run):
     for case in scoped_examples(f"lab-{run.number}"):
-        response = database.import_report(
-            cursor, config, case.report, version=case.version
+        response = import_report(
+            cursor, config.scope("results"), case.report, version=case.version
         )
         expected = "ACCEPTED" if case.accepted else "INVALID_REPORT"
         require(
@@ -547,32 +629,44 @@ def verify_contract_examples(cursor, config, run):
     )
 
 
+def stored_receipt(phase, archived, runtime, replayed_after):
+    receipt = phase.receipt(
+        "stored",
+        report_sha256=archived.sha256,
+        qualified=archived.qualified,
+        foreign_control=archived.foreign_control,
+        runtime=runtime,
+        replayed_after=replayed_after,
+    )
+    if archived.missing_profile is not None:
+        receipt["missing_profile_sha256"] = archived.missing_profile[1]
+    return receipt
+
+
 def persist(phase, config, directory, output):
-    report, sha, qualified, foreign = checked_report(phase, directory)
+    archived = checked_report(phase, directory)
+    scope = config.scope("results")
     replayed_after = None
     with database.session(config, "results_writer", phase.run.tag(phase.phase)) as (
         cursor,
         server,
     ):
-        database.store_report(cursor, config, report)
-        if phase.phase == "baseline" and qualified:
+        store_report(cursor, scope, archived.report)
+        if archived.missing_profile is not None:
             database.verify_result_permissions(cursor, config, writer=True)
             replayed_after = database.current_utc(cursor)
-            database.store_report(cursor, config, report)
-            database.store_report(cursor, config, legacy_report(report))
+            store_report(cursor, scope, archived.report)
+            store_report(cursor, scope, legacy_report(archived.report))
+            store_report(cursor, scope, archived.missing_profile[0])
             store_contract_examples(cursor, config, phase.run)
     write_json(
         output,
-        phase.receipt(
-            "stored",
-            report_sha256=sha,
-            qualified=qualified,
-            foreign_control=foreign,
-            runtime=metadata(server),
-            replayed_after=replayed_after,
-        ),
+        stored_receipt(phase, archived, metadata(server), replayed_after),
     )
-    require(qualified, "The archived report was stored but does not qualify the phase")
+    require(
+        archived.qualified,
+        "The archived report was stored but does not qualify the phase",
+    )
 
 
 def readback(run, config, incoming, output):
@@ -580,45 +674,37 @@ def readback(run, config, incoming, output):
     foreign = None
     for name in database.PHASES:
         phase = Phase(run, name)
-        report, sha, qualified, phase_foreign = checked_report(
-            phase, incoming / f"lab-report-{name}-1"
-        )
+        archived = checked_report(phase, incoming / f"lab-report-{name}-1")
         stored = read_json(incoming / f"lab-stored-{name}-1" / "stored.json")
         runtime = stored.get("runtime")
         replayed_after = stored.get("replayed_after")
         require(
-            qualified
+            archived.qualified
             and runtime_is_valid(runtime)
             and (
                 valid_timestamp(replayed_after)
                 if name == "baseline"
                 else replayed_after is None
             )
-            and stored
-            == phase.receipt(
-                "stored",
-                report_sha256=sha,
-                qualified=True,
-                foreign_control=phase_foreign,
-                runtime=runtime,
-                replayed_after=replayed_after,
-            ),
+            and stored == stored_receipt(phase, archived, runtime, replayed_after),
             "Missing exact storage receipt",
         )
         require(
-            foreign in (None, phase_foreign),
+            foreign in (None, archived.foreign_control),
             "Foreign control identities differ across phases",
         )
-        foreign = phase_foreign
-        checked[name] = (report, sha, replayed_after)
+        foreign = archived.foreign_control
+        checked[name] = (archived, replayed_after)
 
     evidence = {}
     with database.session(config, "results_viewer", run.tag("readback")) as (
         cursor,
         server,
     ):
-        for name, (report, sha, replayed_after) in checked.items():
-            rows, imported = database.verify_result_store(cursor, config, report)
+        for name, (archived, replayed_after) in checked.items():
+            rows, imported = database.verify_result_store(
+                cursor, config, archived.report
+            )
             if replayed_after is not None:
                 require(
                     imported < replayed_after,
@@ -627,13 +713,24 @@ def readback(run, config, incoming, output):
                 print(
                     f"PASS baseline first import {imported}, replay after {replayed_after}"
                 )
-            evidence[name] = {"report_sha256": sha, "result_rows": rows}
-        legacy = legacy_report(checked["baseline"][0])
+            evidence[name] = {"report_sha256": archived.sha256, "result_rows": rows}
+        baseline = checked["baseline"][0]
+        legacy = legacy_report(baseline.report)
         database.verify_result_store(cursor, config, legacy)
+        require(
+            baseline.missing_profile is not None, "Missing assembled profile witness"
+        )
+        incomplete, digest = baseline.missing_profile
+        rows, _ = database.verify_result_store(cursor, config, incomplete)
+        print(
+            f"PASS {MISSING_PROFILE} remains NOT_RUN in the assembled and stored INCOMPLETE report ({rows} planned tests), SHA-256 {digest}"
+        )
         verify_contract_examples(cursor, config, run)
         database.verify_result_permissions(cursor, config, writer=False)
 
-        order = [checked[name][0]["run_id"] for name in reversed(database.PHASES)]
+        order = [
+            checked[name][0].report["run_id"] for name in reversed(database.PHASES)
+        ]
         order.append(legacy["run_id"])
         placeholders = ", ".join("?" for _ in order)
         ranked = cursor.execute(

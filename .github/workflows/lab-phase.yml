@@ -133,6 +133,7 @@ jobs:
           path: |
             result/report.json
             result/qualification.json
+            result/missing-profile.json
           if-no-files-found: error
           retention-days: 14
 

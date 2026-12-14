@@ -17,5 +17,5 @@ include examples/results/ci-writer.sql
 include examples/results/sql/*.sql
 include examples/streamlit/README.md examples/streamlit/app.py
 include examples/streamlit/requirements.txt examples/streamlit/style.css
-include tests/check_public_artifacts.py tests/requirements-*.txt tests/requirements-quality.in
+include tests/check_public_artifacts.py tests/test_report_pipeline.py tests/requirements-*.txt tests/requirements-quality.in
 include tests/streamlit/test_app.py
