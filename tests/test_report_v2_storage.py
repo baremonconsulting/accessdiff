@@ -8,15 +8,8 @@ import unittest
 from jsonschema import Draft202012Validator, FormatChecker
 
 from examples.results import report_v2
-from test_report_storage import (
-    ROOT,
-    SQL,
-    LocalSession,
-    install_local_store,
-    load_handler,
-    profile_report,
-    reference,
-)
+from local_result_store import SQL, LocalSession, install_local_store, load_handler
+from test_report_storage import ROOT, profile_report, reference
 
 EARLY = "2026-01-02T03:04:05.000000Z"
 LATE = "2026-01-02T03:04:06.000000Z"

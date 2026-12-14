@@ -14,7 +14,7 @@ from check_public_artifacts import report_validator
 from examples.reference import ci_run
 from examples.reports.contract import REPORT_VERSIONS, scoped_examples
 from examples.results import report_v2
-from test_report_storage import SQL, LocalSession, install_local_store, load_handler
+from local_result_store import SQL, LocalSession, install_local_store, load_handler
 
 REFERENCE_REVISION = "0123456789abcdef0123456789abcdef01234567"
 IMPORT_TIME = "2026-01-02T03:05:00.000000Z"

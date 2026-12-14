@@ -34,3 +34,36 @@ on both tested Python versions.
 
 See [the CLI comparison guide](../../docs/snowflake-testing.md#compare-two-reports)
 and [the release roadmap](../../docs/roadmap.md).
+
+## Stored runs in Snowflake
+
+For a Snowflake warehouse runtime, put a copy of
+`examples/streamlit/snowflake_app.py` in the application source root as
+`snowflake_app.py`. Keep `app.py`, `stored_runs.py`, and `style.css` under
+`examples/streamlit/` and copy `src/accessdiff` into the root as the importable
+`accessdiff/` source package. The entry point gets the active Snowpark session.
+The default resolves `RESULTS_V2` in the application's database and schema. The
+app owner's read access is to the approved secure view. [Entry point layout](https://docs.snowflake.com/en/sql-reference/sql/create-streamlit) · [Warehouse runtime](https://docs.snowflake.com/en/developer-guide/streamlit/migrations-and-upgrades/runtime-migration#code-changes) · [Owner's rights](https://docs.snowflake.com/en/developer-guide/streamlit/object-management/owners-rights)
+
+The catalog lists attempt identity, status, version, and start time. It sorts
+newest known starts first and labels unknown start times. **Refresh runs** reads
+the catalog again and preserves the selected attempts when they are still
+available. A distinct read selects the detail rows for just those two attempts
+using bound run IDs and attempt numbers. [Snowpark SQL parameters](https://docs.snowflake.com/en/developer-guide/snowpark/reference/python/latest/snowpark/api/snowflake.snowpark.Session.sql) · [Secure results view](../results/README.md#version-2)
+
+Open the detail of a regression to see its test, profile, policy, diagnostic,
+and verified test-session context. A planned test with `NOT_RUN` stays visible.
+An empty catalog, a report execution error, and an unavailable view have
+separate displays. Refresh the catalog to recover from a failed read.
+
+From a checkout with Streamlit installed, run the viewer tests with the
+local SQL harness. They exercise the stored-run entry point with the same
+result-view definition and versioned importer used by the synthetic lab.
+
+```bash
+PYTHONPATH=src:tests STREAMLIT_BROWSER_GATHER_USAGE_STATS=false \
+  python -m unittest discover -s tests/streamlit -v
+```
+
+The same tests can run with Streamlit 1.52.2 on Python 3.11 for warehouse API
+compatibility. [Warehouse dependency versions](https://docs.snowflake.com/en/developer-guide/streamlit/app-development/dependency-management#supported-versions-of-the-streamlit-library-in-warehouse-runtimes)

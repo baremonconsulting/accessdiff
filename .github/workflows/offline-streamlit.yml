@@ -10,6 +10,8 @@ on:
       - "src/accessdiff/**"
       - "tests/streamlit/**"
       - "tests/test_compare.py"
+      - "tests/local_result_store.py"
+      - "examples/results/**"
   push:
     branches: [main]
     paths:
@@ -20,6 +22,8 @@ on:
       - "src/accessdiff/**"
       - "tests/streamlit/**"
       - "tests/test_compare.py"
+      - "tests/local_result_store.py"
+      - "examples/results/**"
 
 permissions:
   contents: read
@@ -33,7 +37,7 @@ jobs:
       matrix:
         python-version: ["3.11", "3.12"]
     env:
-      PYTHONPATH: src
+      PYTHONPATH: src:tests
       STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -51,18 +51,21 @@ class ComparisonReport:
     context_revision: str | None
     required_profiles: frozenset[str]
     outcomes: Mapping[tuple[str, str], CaseOutcome]
-    schema_version: int = 1
+    schema_version: int | None = 1
     started_at: str | None = None
     finished_at: str | None = None
+    reported_profiles: frozenset[str] | None = None
 
     @property
     def missing_profiles(self) -> tuple[str, ...]:
-        """Required profiles with no terminal test outcome."""
-        reported = {
-            key[0]
-            for key, result in self.outcomes.items()
-            if result.status != "NOT_RUN"
-        }
+        """Required profiles without evidence of a submission."""
+        reported = self.reported_profiles
+        if reported is None:
+            reported = frozenset(
+                key[0]
+                for key, result in self.outcomes.items()
+                if result.status != "NOT_RUN"
+            )
         return tuple(sorted(self.required_profiles - reported))
 
 

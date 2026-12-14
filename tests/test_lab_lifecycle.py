@@ -19,13 +19,8 @@ from examples.lab import database, run
 from examples.lab.__main__ import main as lab_main
 from examples.lab.config import Config, LabError, READER_TYPES, bootstrap_sql
 from examples.results import report_v2
-from test_report_storage import (
-    ROOT,
-    SQL,
-    LocalSession,
-    install_local_store,
-    load_handler,
-)
+from local_result_store import SQL, LocalSession, install_local_store, load_handler
+from test_report_storage import ROOT
 
 CONFIG_FILE = Path(__file__).resolve().parents[1] / "examples/lab/config.example.toml"
 CONFIG_TEXT = CONFIG_FILE.read_text(encoding="utf-8")
