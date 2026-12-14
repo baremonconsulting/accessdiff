@@ -10,7 +10,13 @@ from pathlib import Path
 from accessdiff.pilot import github_id_token, verify_context
 from accessdiff.suite import CONNECTION_FIELDS
 
-from examples.lab.config import FOREIGN_TABLE, FOREIGN_VALUE, digest, require, sql_string
+from examples.lab.config import (
+    FOREIGN_TABLE,
+    FOREIGN_VALUE,
+    digest,
+    require,
+    sql_string,
+)
 from examples.reference import check_phase
 
 REFERENCE_SQL = check_phase.FIXTURE / "sql"
@@ -24,8 +30,12 @@ FIXTURE_TABLE = "TICKETS"
 IMPORT = "INGEST_RUN_REPORT_V1"
 RESULTS = "RESULTS_V1"
 PHASES = ("baseline", "row-loss", "row-restored", "mask-loss", "restored")
-POLICIES = dict(zip(PHASES, (BASELINE_ROW, ROW_LOSS, BASELINE_ROW, MASK_LOSS, BASELINE_ROW)))
-BEFORE = dict(zip(PHASES, (BASELINE_ROW, BASELINE_ROW, ROW_LOSS, BASELINE_ROW, MASK_LOSS)))
+POLICIES = dict(
+    zip(PHASES, (BASELINE_ROW, ROW_LOSS, BASELINE_ROW, MASK_LOSS, BASELINE_ROW))
+)
+BEFORE = dict(
+    zip(PHASES, (BASELINE_ROW, BASELINE_ROW, ROW_LOSS, BASELINE_ROW, MASK_LOSS))
+)
 
 
 @dataclass(frozen=True)
@@ -69,15 +79,29 @@ def session(config, identity, query_tag):
     profile = config.profile(identity)
     settings = {key: profile[key] for key in CONNECTION_FIELDS}
     token = github_id_token(config.account)
-    with closing(snowflake.connector.connect(
-        **settings, connection_name=None, authenticator="WORKLOAD_IDENTITY", workload_identity_provider="OIDC",
-        token=token, paramstyle="qmark", login_timeout=25, connect_timeout=15, request_timeout=40,
-        query_timeout=65, retry_timeout=30, session_parameters={
-            "QUERY_TAG": f"{query_tag}:{identity}",
-            "STATEMENT_TIMEOUT_IN_SECONDS": 60,
-            "USE_CACHED_RESULT": False,
-        },
-    )) as connection, closing(connection.cursor()) as cursor:
+    with (
+        closing(
+            snowflake.connector.connect(
+                **settings,
+                connection_name=None,
+                authenticator="WORKLOAD_IDENTITY",
+                workload_identity_provider="OIDC",
+                token=token,
+                paramstyle="qmark",
+                login_timeout=25,
+                connect_timeout=15,
+                request_timeout=40,
+                query_timeout=65,
+                retry_timeout=30,
+                session_parameters={
+                    "QUERY_TAG": f"{query_tag}:{identity}",
+                    "STATEMENT_TIMEOUT_IN_SECONDS": 60,
+                    "USE_CACHED_RESULT": False,
+                },
+            )
+        ) as connection,
+        closing(connection.cursor()) as cursor,
+    ):
         server = verify_context(cursor, profile)
         yield cursor, server
 
@@ -88,16 +112,22 @@ def render_reference(config, text):
         "'ACCESSDIFF_ACD4'": sql_string(config.namespace),
         "'REFERENCE'": sql_string(config.schemas["fixture"]),
         "'ACCESSDIFF_ACD4_OWNER'": sql_string(config.roles["owner"]),
-        **{sql_string(name): sql_string(config.users[profile])
-           for profile, (name, _) in check_phase.IDENTITIES.items()},
+        **{
+            sql_string(name): sql_string(config.users[profile])
+            for profile, (name, _) in check_phase.IDENTITIES.items()
+        },
     }
     pattern = "|".join(re.escape(token) for token in replacements)
     return re.sub(pattern, lambda match: replacements[match[0]], text)
 
 
 def row_body(config, revision):
-    source = (REFERENCE_SQL / "policies" / f"{revision}.sql").read_text(encoding="utf-8")
-    return render_reference(config, source.split("SET BODY ->", 1)[1].strip().removesuffix(";"))
+    source = (REFERENCE_SQL / "policies" / f"{revision}.sql").read_text(
+        encoding="utf-8"
+    )
+    return render_reference(
+        config, source.split("SET BODY ->", 1)[1].strip().removesuffix(";")
+    )
 
 
 def mask_body():
@@ -117,7 +147,10 @@ def policy_bodies(config, revision):
 
 def sql_tokens(sql):
     token = r"'(?:[^']|'')*'|[A-Za-z_][A-Za-z_0-9$]*|\d+|::|<>|!=|<=|>=|[^\s]"
-    return [part if part.startswith("'") else part.upper() for part in re.findall(token, sql)]
+    return [
+        part if part.startswith("'") else part.upper()
+        for part in re.findall(token, sql)
+    ]
 
 
 def marked_result_ddl(config, comment):
@@ -126,34 +159,59 @@ def marked_result_ddl(config, comment):
     marker = sql_string(comment)
     table = (RESULTS_SQL / "10-report-artifacts-v1.sql").read_text(encoding="utf-8")
     original_comment = "'AccessDiff v1 sanitized report artifacts'"
-    require(table.count(original_comment) == 1, "The versioned storage table definition changed")
+    require(
+        table.count(original_comment) == 1,
+        "The versioned storage table definition changed",
+    )
     table = table.replace(original_comment, marker)
 
     procedure = (RESULTS_SQL / "20-ingest-report-v1.sql").read_text(encoding="utf-8")
     signature = "EXECUTE AS OWNER\nAS\n$$"
-    require(procedure.count(signature) == 1, "The versioned storage procedure definition changed")
+    require(
+        procedure.count(signature) == 1,
+        "The versioned storage procedure definition changed",
+    )
     procedure = procedure.replace(signature, f"COMMENT = {marker}\n{signature}")
 
     views = (RESULTS_SQL / "30-results-v1.sql").read_text(encoding="utf-8")
-    views, count = re.subn(r"^(CREATE (?:SECURE )?VIEW \w+) AS$", rf"\1 COMMENT = {marker} AS",
-                           views, flags=re.MULTILINE)
+    views, count = re.subn(
+        r"^(CREATE (?:SECURE )?VIEW \w+) AS$",
+        rf"\1 COMMENT = {marker} AS",
+        views,
+        flags=re.MULTILINE,
+    )
     require(count == 3, "The versioned result view definitions changed")
 
     for source in (table, procedure, views):
-        for statement, is_put_or_get in split_statements(StringIO(source), remove_comments=True):
-            match = re.match(r"\s*CREATE (?:SECURE )?(TABLE|PROCEDURE|VIEW) ([A-Z_0-9]+)\b", statement)
-            require(not is_put_or_get and match is not None, "Unexpected result store statement")
+        for statement, is_put_or_get in split_statements(
+            StringIO(source), remove_comments=True
+        ):
+            match = re.match(
+                r"\s*CREATE (?:SECURE )?(TABLE|PROCEDURE|VIEW) ([A-Z_0-9]+)\b",
+                statement,
+            )
+            require(
+                not is_put_or_get and match is not None,
+                "Unexpected result store statement",
+            )
             kind, name = match.groups()
             obj = OBJECT_BY_NAME.get(name)
-            require(obj is not None and obj.area == "results" and obj.kind == kind,
-                    "Unexpected result store object")
-            yield statement[:match.start(2)] + obj.path(config) + statement[match.end(2):]
+            require(
+                obj is not None and obj.area == "results" and obj.kind == kind,
+                "Unexpected result store object",
+            )
+            yield (
+                statement[: match.start(2)]
+                + obj.path(config)
+                + statement[match.end(2) :]
+            )
 
 
 def table_info(cursor, config, area, name):
     return cursor.execute(
         f"SELECT TABLE_TYPE, TABLE_OWNER, COMMENT, CREATED FROM {config.namespace}.INFORMATION_SCHEMA.TABLES "
-        "WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?", (config.schemas[area], name),
+        "WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?",
+        (config.schemas[area], name),
     ).fetchall()
 
 
@@ -167,18 +225,32 @@ def object_exists(cursor, config, obj, comment):
     elif obj.kind == "PROCEDURE":
         rows = cursor.execute(
             f"SELECT PROCEDURE_OWNER, COMMENT, ARGUMENT_SIGNATURE FROM {config.namespace}.INFORMATION_SCHEMA.PROCEDURES "
-            "WHERE PROCEDURE_SCHEMA = ? AND PROCEDURE_NAME = ?", (config.schemas[obj.area], obj.name),
+            "WHERE PROCEDURE_SCHEMA = ? AND PROCEDURE_NAME = ?",
+            (config.schemas[obj.area], obj.name),
         ).fetchall()
         # INFORMATION_SCHEMA includes the argument name on some account versions.
         argument = r"\(\s*(?:REPORT_JSON\s+)?(?:VARCHAR|TEXT|STRING)(?:\(\d+\))?\s*\)"
-        valid = len(rows) == 1 and rows[0][:2] == (owner, comment) and bool(re.fullmatch(argument, rows[0][2] or ""))
+        valid = (
+            len(rows) == 1
+            and rows[0][:2] == (owner, comment)
+            and bool(re.fullmatch(argument, rows[0][2] or ""))
+        )
     else:
-        command = "ROW ACCESS POLICIES" if obj.kind == "ROW ACCESS POLICY" else "MASKING POLICIES"
-        show = cursor.execute(f"SHOW {command} LIKE '{obj.name}' IN SCHEMA {config.scope(obj.area)}")
+        command = (
+            "ROW ACCESS POLICIES"
+            if obj.kind == "ROW ACCESS POLICY"
+            else "MASKING POLICIES"
+        )
+        show = cursor.execute(
+            f"SHOW {command} LIKE '{obj.name}' IN SCHEMA {config.scope(obj.area)}"
+        )
         columns = [column.name.lower() for column in show.description]
         records = [dict(zip(columns, row)) for row in show.fetchall()]
         rows = [record for record in records if record["name"] == obj.name]
-        valid = len(rows) == 1 and (rows[0]["owner"], rows[0]["comment"]) == (owner, comment)
+        valid = len(rows) == 1 and (rows[0]["owner"], rows[0]["comment"]) == (
+            owner,
+            comment,
+        )
     require(not rows or valid, f"Reserved object collision on {obj.name}")
     return bool(rows)
 
@@ -192,14 +264,22 @@ def check_scope(cursor, config):
     for area in ("fixture", "results"):
         rows = cursor.execute(
             f"SELECT SCHEMA_OWNER, COMMENT, IS_TRANSIENT FROM {config.namespace}.INFORMATION_SCHEMA.SCHEMATA "
-            "WHERE CATALOG_NAME = ? AND SCHEMA_NAME = ?", (config.namespace, config.schemas[area]),
+            "WHERE CATALOG_NAME = ? AND SCHEMA_NAME = ?",
+            (config.namespace, config.schemas[area]),
         ).fetchall()
-        require(rows == [(config.roles["owner"], config.schema_marker(area), "YES")],
-                "Schema owner or deployment marker differs")
+        require(
+            rows == [(config.roles["owner"], config.schema_marker(area), "YES")],
+            "Schema owner or deployment marker differs",
+        )
     foreign = table_info(cursor, config, "fixture", FOREIGN_TABLE)
-    require(len(foreign) == 1 and foreign[0][:3] == ("BASE TABLE", "ACCOUNTADMIN", config.foreign_marker),
-            "Foreign control ownership or marker differs")
-    value = cursor.execute(f"SELECT SENTINEL FROM {config.scope('fixture')}.{FOREIGN_TABLE} LIMIT 2").fetchall()
+    require(
+        len(foreign) == 1
+        and foreign[0][:3] == ("BASE TABLE", "ACCOUNTADMIN", config.foreign_marker),
+        "Foreign control ownership or marker differs",
+    )
+    value = cursor.execute(
+        f"SELECT SENTINEL FROM {config.scope('fixture')}.{FOREIGN_TABLE} LIMIT 2"
+    ).fetchall()
     require(value == [(FOREIGN_VALUE,)], "Foreign control contents differ")
     return digest([str(foreign[0][3]), FOREIGN_VALUE])
 
@@ -215,21 +295,51 @@ def reference_policy_records(cursor, config, arguments):
 def read_attachments(cursor, config):
     db, schema = config.namespace, config.schemas["fixture"]
     ticket = f"{db}.{schema}.{FIXTURE_TABLE}"
-    records = reference_policy_records(cursor, config, f"REF_ENTITY_NAME => '{ticket}', REF_ENTITY_DOMAIN => 'TABLE'")
-    require(len(records) == 2, "Fixture must have exactly the two expected policy attachments")
+    records = reference_policy_records(
+        cursor, config, f"REF_ENTITY_NAME => '{ticket}', REF_ENTITY_DOMAIN => 'TABLE'"
+    )
+    require(
+        len(records) == 2,
+        "Fixture must have exactly the two expected policy attachments",
+    )
     checked = {}
     for record in records:
-        policy_db, policy_schema, name, ref_db, ref_schema, relation, domain, column, args, tag, status = record
-        require((policy_db, policy_schema, ref_db, ref_schema, relation, domain, tag)
-                == (db, schema, db, schema, FIXTURE_TABLE, "TABLE", None),
-                "A policy attachment is outside the fixture")
+        (
+            policy_db,
+            policy_schema,
+            name,
+            ref_db,
+            ref_schema,
+            relation,
+            domain,
+            column,
+            args,
+            tag,
+            status,
+        ) = record
+        require(
+            (policy_db, policy_schema, ref_db, ref_schema, relation, domain, tag)
+            == (db, schema, db, schema, FIXTURE_TABLE, "TABLE", None),
+            "A policy attachment is outside the fixture",
+        )
         valid = (
-            name == ROWS and column is None and status in (None, "ACTIVE")
+            name == ROWS
+            and column is None
+            and status in (None, "ACTIVE")
             and re.findall(r"[A-Z_]+", (args or "").upper()) == ["TEAM_ID", "TICKET_ID"]
-        ) or (name == MASK and column == "CONTACT_VALUE" and args is None and status == "ACTIVE")
+        ) or (
+            name == MASK
+            and column == "CONTACT_VALUE"
+            and args is None
+            and status == "ACTIVE"
+        )
         require(valid and name not in checked, "Unexpected fixture policy binding")
-        by_policy = reference_policy_records(cursor, config, f"POLICY_NAME => '{db}.{schema}.{name}'")
-        require(by_policy == [record], "Policy references another object in the owner role")
+        by_policy = reference_policy_records(
+            cursor, config, f"POLICY_NAME => '{db}.{schema}.{name}'"
+        )
+        require(
+            by_policy == [record], "Policy references another object in the owner role"
+        )
         checked[name] = record
     return checked
 
@@ -240,24 +350,38 @@ def read_policy_body(cursor, config, policy):
     rows = result.fetchall()
     require(len(rows) == 1, "Policy readback is missing or ambiguous")
     row = dict(zip(fields, rows[0]))
-    require(row["name"] == policy.name and isinstance(row["body"], str), "Unexpected policy metadata")
+    require(
+        row["name"] == policy.name and isinstance(row["body"], str),
+        "Unexpected policy metadata",
+    )
     return sql_tokens(row["body"])
 
 
 def read_policy_revision(cursor, config):
     read_attachments(cursor, config)
-    actual = (read_policy_body(cursor, config, ROW_POLICY), read_policy_body(cursor, config, MASK_POLICY))
+    actual = (
+        read_policy_body(cursor, config, ROW_POLICY),
+        read_policy_body(cursor, config, MASK_POLICY),
+    )
     for revision in (BASELINE_ROW, ROW_LOSS, MASK_LOSS):
-        if actual == tuple(sql_tokens(body) for body in policy_bodies(config, revision)):
+        if actual == tuple(
+            sql_tokens(body) for body in policy_bodies(config, revision)
+        ):
             return revision
     require(False, "Unrecognized deployed policy bodies")
 
 
 def prepare(cursor, config, comment):
     foreign = check_scope(cursor, config)
-    require(not inventory(cursor, config, comment), "Reserved objects already exist in the lab")
+    require(
+        not inventory(cursor, config, comment),
+        "Reserved objects already exist in the lab",
+    )
     result_ddl = tuple(marked_result_ddl(config, comment))
-    require(len(result_ddl) == sum(obj.area == "results" for obj in OBJECTS), "Result installation plan is incomplete")
+    require(
+        len(result_ddl) == sum(obj.area == "results" for obj in OBJECTS),
+        "Result installation plan is incomplete",
+    )
     marker = sql_string(comment)
     fixture = config.scope("fixture")
     cursor.execute(
@@ -279,25 +403,44 @@ def prepare(cursor, config, comment):
     )
     seed = (REFERENCE_SQL / "data-v1.sql").read_text(encoding="utf-8")
     cursor.execute(render_reference(config, seed), num_statements=1)
-    cursor.execute(f"ALTER TABLE {fixture}.{FIXTURE_TABLE} "
-                   f"ADD ROW ACCESS POLICY {fixture}.{ROWS} ON (TEAM_ID, TICKET_ID)")
-    cursor.execute(f"ALTER TABLE {fixture}.{FIXTURE_TABLE} "
-                   f"MODIFY COLUMN CONTACT_VALUE SET MASKING POLICY {fixture}.{MASK}")
-    require(read_policy_revision(cursor, config) == BASELINE_ROW, "Baseline policy installation differs")
-    cursor.execute(f"GRANT SELECT ON TABLE {fixture}.{FIXTURE_TABLE} TO ROLE {config.roles['reader']}")
+    cursor.execute(
+        f"ALTER TABLE {fixture}.{FIXTURE_TABLE} "
+        f"ADD ROW ACCESS POLICY {fixture}.{ROWS} ON (TEAM_ID, TICKET_ID)"
+    )
+    cursor.execute(
+        f"ALTER TABLE {fixture}.{FIXTURE_TABLE} "
+        f"MODIFY COLUMN CONTACT_VALUE SET MASKING POLICY {fixture}.{MASK}"
+    )
+    require(
+        read_policy_revision(cursor, config) == BASELINE_ROW,
+        "Baseline policy installation differs",
+    )
+    cursor.execute(
+        f"GRANT SELECT ON TABLE {fixture}.{FIXTURE_TABLE} TO ROLE {config.roles['reader']}"
+    )
 
     results = config.scope("results")
     cursor.execute(f"USE SCHEMA {results}")
     try:
         for statement in result_ddl:
             cursor.execute(statement, num_statements=1)
-        cursor.execute(f"GRANT USAGE ON PROCEDURE {results}.{IMPORT}(VARCHAR) TO ROLE {config.roles['writer']}")
-        cursor.execute(f"GRANT SELECT ON VIEW {results}.{RESULTS} TO ROLE {config.roles['viewer']}")
+        cursor.execute(
+            f"GRANT USAGE ON PROCEDURE {results}.{IMPORT}(VARCHAR) TO ROLE {config.roles['writer']}"
+        )
+        cursor.execute(
+            f"GRANT SELECT ON VIEW {results}.{RESULTS} TO ROLE {config.roles['viewer']}"
+        )
     finally:
         cursor.execute(f"USE SCHEMA {fixture}")
 
-    require(inventory(cursor, config, comment) == OBJECTS, "Lab creation did not produce the reserved objects")
-    require(check_scope(cursor, config) == foreign, "Foreign control changed during preparation")
+    require(
+        inventory(cursor, config, comment) == OBJECTS,
+        "Lab creation did not produce the reserved objects",
+    )
+    require(
+        check_scope(cursor, config) == foreign,
+        "Foreign control changed during preparation",
+    )
     return foreign
 
 
@@ -306,15 +449,25 @@ def set_policy_revision(cursor, config, old_revision, new_revision):
     new = policy_bodies(config, new_revision)
     for policy, old_body, new_body in zip((ROW_POLICY, MASK_POLICY), old, new):
         if new_body != old_body:
-            cursor.execute(f"ALTER {policy.kind} {policy.path(config)} SET BODY -> {new_body}")
-    require(read_policy_revision(cursor, config) == new_revision, "Deployed policy does not match the requested phase")
+            cursor.execute(
+                f"ALTER {policy.kind} {policy.path(config)} SET BODY -> {new_body}"
+            )
+    require(
+        read_policy_revision(cursor, config) == new_revision,
+        "Deployed policy does not match the requested phase",
+    )
 
 
 def apply_phase(cursor, config, comment, phase, foreign):
-    require(check_scope(cursor, config) == foreign, "Foreign control changed before policy verification")
+    require(
+        check_scope(cursor, config) == foreign,
+        "Foreign control changed before policy verification",
+    )
     require(inventory(cursor, config, comment) == OBJECTS, "Lab objects are missing")
     previous = read_policy_revision(cursor, config)
-    require(previous == BEFORE[phase], "Current policy does not match the preceding phase")
+    require(
+        previous == BEFORE[phase], "Current policy does not match the preceding phase"
+    )
     set_policy_revision(cursor, config, previous, POLICIES[phase])
     return POLICIES[phase]
 
@@ -322,24 +475,42 @@ def apply_phase(cursor, config, comment, phase, foreign):
 def restore(cursor, config, comment):
     check_scope(cursor, config)
     present = inventory(cursor, config, comment)
-    require(all(obj in present for obj in OBJECTS if obj.area == "fixture"), "Run fixture is incomplete")
+    require(
+        all(obj in present for obj in OBJECTS if obj.area == "fixture"),
+        "Run fixture is incomplete",
+    )
     current = read_policy_revision(cursor, config)
     set_policy_revision(cursor, config, current, BASELINE_ROW)
 
 
 def remove(cursor, config, comment, foreign):
     """Preflight every reserved name before deleting any object."""
-    require(check_scope(cursor, config) == foreign, "Foreign control changed before cleanup")
+    require(
+        check_scope(cursor, config) == foreign, "Foreign control changed before cleanup"
+    )
     present = inventory(cursor, config, comment)
     fixture_complete = all(obj in present for obj in OBJECTS if obj.area == "fixture")
     if fixture_complete:
-        require(read_policy_revision(cursor, config) == BASELINE_ROW, "Restore the baseline before cleanup")
+        require(
+            read_policy_revision(cursor, config) == BASELINE_ROW,
+            "Restore the baseline before cleanup",
+        )
     for obj in present:
-        require(object_exists(cursor, config, obj, comment), f"Object changed during cleanup: {obj.name}")
+        require(
+            object_exists(cursor, config, obj, comment),
+            f"Object changed during cleanup: {obj.name}",
+        )
         cursor.execute(obj.drop(config))
-        require(not object_exists(cursor, config, obj, comment), f"Object survived cleanup: {obj.name}")
-    require(not inventory(cursor, config, comment), "Reserved objects remain after cleanup")
-    require(check_scope(cursor, config) == foreign, "Foreign control changed during cleanup")
+        require(
+            not object_exists(cursor, config, obj, comment),
+            f"Object survived cleanup: {obj.name}",
+        )
+    require(
+        not inventory(cursor, config, comment), "Reserved objects remain after cleanup"
+    )
+    require(
+        check_scope(cursor, config) == foreign, "Foreign control changed during cleanup"
+    )
     return len(present)
 
 
@@ -348,13 +519,31 @@ def verify_result_store(cursor, config, report):
     revisions = report["revisions"]
     for row in report["results"]:
         context = row["context"]
-        expected.append((
-            report["status"], report["complete"], report["tool"]["version"], report["tool"]["revision"],
-            revisions["data"], revisions["expectations"], revisions["baseline_policy"], revisions["policy"],
-            revisions["context"], row["profile"], row["test_id"], row["status"], row["diagnostic"],
-            context["verified"], context["secondary_roles_disabled"], context["agent_activated"],
-            len(report["required_profiles"]), 0, len(report["results"]), len(report["results"]), True,
-        ))
+        expected.append(
+            (
+                report["status"],
+                report["complete"],
+                report["tool"]["version"],
+                report["tool"]["revision"],
+                revisions["data"],
+                revisions["expectations"],
+                revisions["baseline_policy"],
+                revisions["policy"],
+                revisions["context"],
+                row["profile"],
+                row["test_id"],
+                row["status"],
+                row["diagnostic"],
+                context["verified"],
+                context["secondary_roles_disabled"],
+                context["agent_activated"],
+                len(report["required_profiles"]),
+                0,
+                len(report["results"]),
+                len(report["results"]),
+                True,
+            )
+        )
     rows = cursor.execute(
         "SELECT RUN_STATUS, COMPLETE, TOOL_VERSION, TOOL_REVISION, DATA_REVISION, EXPECTATIONS_REVISION, "
         "BASELINE_POLICY_REVISION, POLICY_REVISION, CONTEXT_REVISION, PROFILE, TEST_ID, TEST_STATUS, DIAGNOSTIC, "
@@ -363,11 +552,16 @@ def verify_result_store(cursor, config, report):
         f"FROM {config.scope('results')}.{RESULTS} WHERE RUN_ID = ? AND ATTEMPT = ? ORDER BY PROFILE, TEST_ID",
         (report["run_id"], report["attempt"]),
     ).fetchall()
-    require(rows == sorted(expected, key=lambda row: (row[9], row[10])), "Result readback differs from the archived report")
+    require(
+        rows == sorted(expected, key=lambda row: (row[9], row[10])),
+        "Result readback differs from the archived report",
+    )
     return len(rows)
 
 
 def store_report(cursor, config, report):
     payload = json.dumps(report, ensure_ascii=True, separators=(",", ":"))
-    response = cursor.execute(f"CALL {config.scope('results')}.{IMPORT}(?)", (payload,)).fetchone()
+    response = cursor.execute(
+        f"CALL {config.scope('results')}.{IMPORT}(?)", (payload,)
+    ).fetchone()
     require(response == ("ACCEPTED",), "Result store rejected the report")

@@ -50,7 +50,9 @@ def select_profile(document: str, name: str) -> dict[str, str]:
     if profile["user_type"] != USER_TYPES[name]:
         raise ContextError("the profile has the wrong user type")
     if not re.fullmatch(r"[A-Z0-9_]+-[A-Z0-9_]+", profile["account"]):
-        raise ContextError("the profile requires an uppercase organization-account identifier")
+        raise ContextError(
+            "the profile requires an uppercase organization-account identifier"
+        )
     for field in ("user", "role", "warehouse", "database", "schema"):
         if not re.fullmatch(r"[A-Z_][A-Z0-9_]*", profile[field]):
             raise ContextError("the profile contains an invalid Snowflake identifier")
@@ -66,8 +68,12 @@ def github_id_token(account: str) -> str:
     parts = urlsplit(os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"])
     host = parts.hostname
     if (
-        parts.scheme != "https" or not host or not host.endswith(".actions.githubusercontent.com")
-        or parts.username or parts.port not in (443, None) or parts.fragment
+        parts.scheme != "https"
+        or not host
+        or not host.endswith(".actions.githubusercontent.com")
+        or parts.username
+        or parts.port not in (443, None)
+        or parts.fragment
     ):
         raise ContextError("invalid GitHub OIDC request URL")
     query = [(key, value) for key, value in parse_qsl(parts.query) if key != "audience"]
@@ -106,19 +112,29 @@ def verify_context(cursor, profile: dict[str, str]) -> str:
     context = cursor.execute(CONTEXT_SQL).fetchone()
     if context is None:
         raise ContextError("Snowflake returned no session context")
-    account, user, role, secondary, warehouse, database, schema, agent, version = context
+    account, user, role, secondary, warehouse, database, schema, agent, version = (
+        context
+    )
     if (account, user, role, warehouse, database, schema) != (
-        profile["account"], profile["user"], profile["role"], profile["warehouse"],
-        profile["database"], profile["schema"],
+        profile["account"],
+        profile["user"],
+        profile["role"],
+        profile["warehouse"],
+        profile["database"],
+        profile["schema"],
     ):
-        raise ContextError("Snowflake session identifiers or primary role differ from the profile")
+        raise ContextError(
+            "Snowflake session identifiers or primary role differ from the profile"
+        )
     if not secondary_roles_disabled(secondary):
         raise ContextError("secondary roles are active or unknown")
 
     expected_agent = profile["user_type"] == "SERVICE_AGENT"
     if agent is not expected_agent:
         raise ContextError("IS_AGENT_ACTIVATED differs from the profile")
-    if not isinstance(version, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,3}", version):
+    if not isinstance(version, str) or not re.fullmatch(
+        r"[0-9]+(?:\.[0-9]+){1,3}", version
+    ):
         raise ContextError("missing or unexpected Snowflake server version")
 
     return version
@@ -129,9 +145,13 @@ def verify_session(cursor, profile: dict[str, str]) -> str:
     version = verify_context(cursor, profile)
     table = f"{profile['database']}.{profile['schema']}.{TICKET_TABLE}"
     rows = cursor.execute(TICKET_SQL, (table, TICKET_ID)).fetchall()
-    expected_value = MASKED_VALUE if profile["user_type"] == "SERVICE_AGENT" else REFERENCE_VALUE
+    expected_value = (
+        MASKED_VALUE if profile["user_type"] == "SERVICE_AGENT" else REFERENCE_VALUE
+    )
     if rows != [(TICKET_ID, expected_value)]:
-        raise TicketMismatch("the ticket row or visible contact value differs from the exact expectation")
+        raise TicketMismatch(
+            "the ticket row or visible contact value differs from the exact expectation"
+        )
     return version
 
 
@@ -156,11 +176,20 @@ def main() -> int:
         connector_version = package_version("snowflake-connector-python")
 
         with snowflake.connector.connect(
-            account=profile["account"], user=profile["user"], role=profile["role"],
-            warehouse=profile["warehouse"], database=profile["database"], schema=profile["schema"],
-            authenticator="WORKLOAD_IDENTITY", workload_identity_provider="OIDC", token=token,
-            login_timeout=25, request_timeout=40, query_timeout=50,
-            connect_timeout=15, retry_timeout=30,
+            account=profile["account"],
+            user=profile["user"],
+            role=profile["role"],
+            warehouse=profile["warehouse"],
+            database=profile["database"],
+            schema=profile["schema"],
+            authenticator="WORKLOAD_IDENTITY",
+            workload_identity_provider="OIDC",
+            token=token,
+            login_timeout=25,
+            request_timeout=40,
+            query_timeout=50,
+            connect_timeout=15,
+            retry_timeout=30,
             session_parameters={
                 "QUERY_TAG": f"ACD3:{run_id}:{attempt}:{name}",
                 "STATEMENT_TIMEOUT_IN_SECONDS": 45,

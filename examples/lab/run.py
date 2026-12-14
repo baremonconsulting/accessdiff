@@ -34,28 +34,49 @@ class Run:
         revision = os.environ.get("GITHUB_SHA")
         config_sha256 = os.environ.get("LAB_CONFIG_SHA256")
         repository = os.environ.get("GITHUB_REPOSITORY")
-        require(match(RUN_ID, number) and os.environ.get("GITHUB_RUN_ATTEMPT") == "1",
-                "Exercise the lab with a fresh workflow dispatch")
-        require(match(COMMIT, revision) and os.environ.get("LAB_EXPECTED_REVISION") == revision,
-                "The run does not match the approved source revision")
-        require(match(HASH, config_sha256), "The approved configuration digest is required")
-        require(os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
-                and os.environ.get("GITHUB_REF") == "refs/heads/main"
-                and os.environ.get("GITHUB_WORKFLOW_REF") == f"{repository}/{WORKFLOW}@refs/heads/main",
-                "Use the lab lifecycle workflow on main")
+        require(
+            match(RUN_ID, number) and os.environ.get("GITHUB_RUN_ATTEMPT") == "1",
+            "Exercise the lab with a fresh workflow dispatch",
+        )
+        require(
+            match(COMMIT, revision)
+            and os.environ.get("LAB_EXPECTED_REVISION") == revision,
+            "The run does not match the approved source revision",
+        )
+        require(
+            match(HASH, config_sha256), "The approved configuration digest is required"
+        )
+        require(
+            os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+            and os.environ.get("GITHUB_REF") == "refs/heads/main"
+            and os.environ.get("GITHUB_WORKFLOW_REF")
+            == f"{repository}/{WORKFLOW}@refs/heads/main",
+            "Use the lab lifecycle workflow on main",
+        )
         return cls(number, revision, config_sha256)
 
     def prior(self, number):
-        require(match(RUN_ID, number) and number != self.number,
-                "Specify the original workflow run ID")
+        require(
+            match(RUN_ID, number) and number != self.number,
+            "Specify the original workflow run ID",
+        )
         return replace(self, number=number)
 
     def load_config(self):
         config = Config.load(os.environ.pop("ACCESSDIFF_LAB_CONFIG", ""))
-        require(config.fingerprint == self.config_sha256, "The environment configuration digest does not match")
-        require((os.environ.get("GITHUB_REPOSITORY"), os.environ.get("GITHUB_REPOSITORY_OWNER_ID"),
-                 os.environ.get("GITHUB_REPOSITORY_ID")) == (config.repository, config.owner_id, config.repository_id),
-                "The workflow repository does not match the configured OIDC identity")
+        require(
+            config.fingerprint == self.config_sha256,
+            "The environment configuration digest does not match",
+        )
+        require(
+            (
+                os.environ.get("GITHUB_REPOSITORY"),
+                os.environ.get("GITHUB_REPOSITORY_OWNER_ID"),
+                os.environ.get("GITHUB_REPOSITORY_ID"),
+            )
+            == (config.repository, config.owner_id, config.repository_id),
+            "The workflow repository does not match the configured OIDC identity",
+        )
         return config
 
     @property
@@ -64,8 +85,12 @@ class Run:
 
     def receipt(self, kind, **fields):
         return {
-            "kind": kind, "workflow_run_id": self.number, "attempt": 1,
-            "source_revision": self.revision, "config_sha256": self.config_sha256, **fields,
+            "kind": kind,
+            "workflow_run_id": self.number,
+            "attempt": 1,
+            "source_revision": self.revision,
+            "config_sha256": self.config_sha256,
+            **fields,
         }
 
     def tag(self, step):
@@ -80,15 +105,21 @@ class Phase:
 
     def report(self, path, selected=None):
         report = RunReport(
-            path, run_id=f"lab-{self.run.number}-{self.phase}", attempt=self.attempt,
-            tool_revision=self.run.revision, policy_revision=database.POLICIES[self.phase],
-            context_revision=f"lab-{self.run.config_sha256}", include_query_ids=False,
+            path,
+            run_id=f"lab-{self.run.number}-{self.phase}",
+            attempt=self.attempt,
+            tool_revision=self.run.revision,
+            policy_revision=database.POLICIES[self.phase],
+            context_revision=f"lab-{self.run.config_sha256}",
+            include_query_ids=False,
         )
         report.plan(load_suite(ci_run.SUITE), selected)
         return report
 
     def receipt(self, kind, **fields):
-        return self.run.receipt(kind, phase=self.phase, policy=database.POLICIES[self.phase], **fields)
+        return self.run.receipt(
+            kind, phase=self.phase, policy=database.POLICIES[self.phase], **fields
+        )
 
     @property
     def prefix(self):
@@ -109,12 +140,20 @@ def read_json(path):
 
 
 def metadata(server):
-    return {"snowflake": server, "connector": version("snowflake-connector-python"), "python": platform.python_version()}
+    return {
+        "snowflake": server,
+        "connector": version("snowflake-connector-python"),
+        "python": platform.python_version(),
+    }
 
 
 def runtime_is_valid(runtime):
-    return isinstance(runtime, dict) and runtime.keys() == {"snowflake", "connector", "python"} and all(
-        match(r"[0-9]+(?:\.[0-9]+){1,3}", release) for release in runtime.values()
+    return (
+        isinstance(runtime, dict)
+        and runtime.keys() == {"snowflake", "connector", "python"}
+        and all(
+            match(r"[0-9]+(?:\.[0-9]+){1,3}", release) for release in runtime.values()
+        )
     )
 
 
@@ -122,22 +161,32 @@ def prepared_foreign(run, path):
     artifact = read_json(path)
     foreign = artifact.get("foreign_control")
     runtime = artifact.get("runtime")
-    require(match(HASH, foreign) and runtime_is_valid(runtime)
-            and artifact == run.receipt("prepared", foreign_control=foreign, runtime=runtime),
-            "Preparation evidence does not match the lab run")
+    require(
+        match(HASH, foreign)
+        and runtime_is_valid(runtime)
+        and artifact
+        == run.receipt("prepared", foreign_control=foreign, runtime=runtime),
+        "Preparation evidence does not match the lab run",
+    )
     return foreign
 
 
 def fixture_inputs():
     return {
         label: sha256(path.read_bytes()).hexdigest()
-        for label, path in (("data", database.REFERENCE_SQL / "data-v1.sql"), ("expectations", ci_run.SUITE))
+        for label, path in (
+            ("data", database.REFERENCE_SQL / "data-v1.sql"),
+            ("expectations", ci_run.SUITE),
+        )
     }
 
 
 def policy_hashes(phase, config):
     bodies = database.policy_bodies(config, database.POLICIES[phase.phase])
-    return {name: digest(database.sql_tokens(body)) for name, body in zip(("row", "mask"), bodies)}
+    return {
+        name: digest(database.sql_tokens(body))
+        for name, body in zip(("row", "mask"), bodies)
+    }
 
 
 def verify_policy_artifact(phase, path, config=None):
@@ -145,14 +194,27 @@ def verify_policy_artifact(phase, path, config=None):
     foreign = artifact.get("foreign_control")
     runtime = artifact.get("runtime")
     body_sha = artifact.get("policy_body_sha256")
-    require(isinstance(body_sha, dict) and body_sha.keys() == {"row", "mask"}
-            and all(match(HASH, value) for value in body_sha.values())
-            and match(HASH, foreign) and runtime_is_valid(runtime)
-            and artifact == phase.receipt("policy", foreign_control=foreign, runtime=runtime,
-                                          policy_body_sha256=body_sha, inputs_sha256=fixture_inputs()),
-            "Policy evidence does not match the phase")
+    require(
+        isinstance(body_sha, dict)
+        and body_sha.keys() == {"row", "mask"}
+        and all(match(HASH, value) for value in body_sha.values())
+        and match(HASH, foreign)
+        and runtime_is_valid(runtime)
+        and artifact
+        == phase.receipt(
+            "policy",
+            foreign_control=foreign,
+            runtime=runtime,
+            policy_body_sha256=body_sha,
+            inputs_sha256=fixture_inputs(),
+        ),
+        "Policy evidence does not match the phase",
+    )
     if config is not None:
-        require(body_sha == policy_hashes(phase, config), "Policy evidence does not match the lab scope")
+        require(
+            body_sha == policy_hashes(phase, config),
+            "Policy evidence does not match the lab scope",
+        )
     return foreign
 
 
@@ -169,7 +231,11 @@ def expected_rows(case, phase):
     if phase == "row-loss" and case.profile in A_PROFILES:
         del expected["A-002"]
     if phase == "mask-loss" and case.profile == "a_agent":
-        ordinary = next(case for case in load_suite(ci_run.SUITE).cases if case.profile == "a_service")
+        ordinary = next(
+            case
+            for case in load_suite(ci_run.SUITE).cases
+            if case.profile == "a_service"
+        )
         expected["A-002"] = ordinary.contacts["A-002"]
     return sorted(expected.items())
 
@@ -181,8 +247,10 @@ def collect(phase, config, profile, policy_path, directory):
     suite = load_suite(ci_run.SUITE)
     case = next(case for case in suite.cases if case.profile == profile)
     query = database.render_reference(config, case.query)
-    require(f"{config.scope('fixture')}.{database.FIXTURE_TABLE}" in query,
-            "The fixture query does not target the lab")
+    require(
+        f"{config.scope('fixture')}.{database.FIXTURE_TABLE}" in query,
+        "The fixture query does not target the lab",
+    )
     desired_rows = expected_rows(case, phase.phase)
     observation = None
 
@@ -191,34 +259,64 @@ def collect(phase, config, profile, policy_path, directory):
         if rows == desired_rows:
             observation = metadata(server)
 
-    result = run_case(replace(case, query=query), config.profile(profile), None,
-                      phase.run.tag(phase.phase), False, observe=observe)
+    result = run_case(
+        replace(case, query=query),
+        config.profile(profile),
+        None,
+        phase.run.tag(phase.phase),
+        False,
+        observe=observe,
+    )
     if result.diagnostic == "INTERRUPTED":
         report.run_error = "INTERRUPTED"
     report.results[case.id, profile] = result
     require(report.write(), "Could not checkpoint the profile result")
-    (directory / ci_run.EXIT_NAME).write_text(f"{EXIT_CODES[result.status]}\n", encoding="ascii")
+    (directory / ci_run.EXIT_NAME).write_text(
+        f"{EXIT_CODES[result.status]}\n", encoding="ascii"
+    )
     diagnostic = expected_deviation(phase.phase, profile)
-    require(observation is not None and result.diagnostic == diagnostic and result.agent_activated is not None
-            and result.status == ("PASS" if diagnostic is None else "FAIL"),
-            "The reader did not observe the exact planned synthetic rows")
-    write_json(directory / "observation.json", phase.receipt(
-        "profile", profile=profile, report_sha256=ci_run.report_digest(report.path),
-        policy_evidence_sha256=ci_run.report_digest(policy_path), runtime=observation,
-        matching_rows=len(desired_rows),
-    ))
+    require(
+        observation is not None
+        and result.diagnostic == diagnostic
+        and result.agent_activated is not None
+        and result.status == ("PASS" if diagnostic is None else "FAIL"),
+        "The reader did not observe the exact planned synthetic rows",
+    )
+    write_json(
+        directory / "observation.json",
+        phase.receipt(
+            "profile",
+            profile=profile,
+            report_sha256=ci_run.report_digest(report.path),
+            policy_evidence_sha256=ci_run.report_digest(policy_path),
+            runtime=observation,
+            matching_rows=len(desired_rows),
+        ),
+    )
 
 
 def qualifies(phase, report):
-    return report["complete"] is True and len(report["results"]) == len(READER_TYPES) and all(
-        result["profile"] in READER_TYPES
-        and result["status"] == ("PASS" if expected_deviation(phase.phase, result["profile"]) is None else "FAIL")
-        and result["diagnostic"] == expected_deviation(phase.phase, result["profile"])
-        and result["context"] == {
-            "verified": True, "secondary_roles_disabled": True,
-            "agent_activated": READER_TYPES[result["profile"]] == "SERVICE_AGENT",
-        }
-        for result in report["results"]
+    return (
+        report["complete"] is True
+        and len(report["results"]) == len(READER_TYPES)
+        and all(
+            result["profile"] in READER_TYPES
+            and result["status"]
+            == (
+                "PASS"
+                if expected_deviation(phase.phase, result["profile"]) is None
+                else "FAIL"
+            )
+            and result["diagnostic"]
+            == expected_deviation(phase.phase, result["profile"])
+            and result["context"]
+            == {
+                "verified": True,
+                "secondary_roles_disabled": True,
+                "agent_activated": READER_TYPES[result["profile"]] == "SERVICE_AGENT",
+            }
+            for result in report["results"]
+        )
     )
 
 
@@ -227,7 +325,9 @@ def assemble(phase, policy_path, incoming, directory):
     policy_digest = ci_run.report_digest(policy_path)
     report_path = directory / ci_run.REPORT_NAME
     report, states = ci_run.assemble(phase, incoming, report_path, prefix=phase.prefix)
-    qualified = qualifies(phase, report) and all(state == "RECEIVED" for state in states.values())
+    qualified = qualifies(phase, report) and all(
+        state == "RECEIVED" for state in states.values()
+    )
     if qualified:
         for case in load_suite(ci_run.SUITE).cases:
             shard = incoming / f"{phase.prefix}-profile-{case.profile}-1"
@@ -235,17 +335,26 @@ def assemble(phase, policy_path, incoming, directory):
                 observation = read_json(shard / "observation.json")
                 runtime = observation.get("runtime")
                 expected = phase.receipt(
-                    "profile", profile=case.profile, report_sha256=ci_run.report_digest(shard / ci_run.REPORT_NAME),
-                    policy_evidence_sha256=policy_digest, runtime=runtime,
+                    "profile",
+                    profile=case.profile,
+                    report_sha256=ci_run.report_digest(shard / ci_run.REPORT_NAME),
+                    policy_evidence_sha256=policy_digest,
+                    runtime=runtime,
                     matching_rows=len(expected_rows(case, phase.phase)),
                 )
                 qualified &= observation == expected and runtime_is_valid(runtime)
             except (OSError, ValueError, AttributeError):
                 qualified = False
-    write_json(directory / "qualification.json", phase.receipt(
-        "qualification", qualified=qualified, report_sha256=ci_run.report_digest(report_path),
-        policy_evidence_sha256=policy_digest, foreign_control=foreign,
-    ))
+    write_json(
+        directory / "qualification.json",
+        phase.receipt(
+            "qualification",
+            qualified=qualified,
+            report_sha256=ci_run.report_digest(report_path),
+            policy_evidence_sha256=policy_digest,
+            foreign_control=foreign,
+        ),
+    )
     print(ci_run.render_summary(phase, report, states))
 
 
@@ -257,22 +366,41 @@ def checked_report(phase, directory):
     qualified = qualification.get("qualified")
     policy_sha = qualification.get("policy_evidence_sha256")
     foreign = qualification.get("foreign_control")
-    require(type(qualified) is bool and match(HASH, foreign) and match(HASH, policy_sha)
-            and qualification == phase.receipt(
-                "qualification", qualified=qualified, report_sha256=sha,
-                policy_evidence_sha256=policy_sha, foreign_control=foreign,
-            ) and (not qualified or qualifies(phase, report)),
-            "Archived report or qualification does not match the phase")
+    require(
+        type(qualified) is bool
+        and match(HASH, foreign)
+        and match(HASH, policy_sha)
+        and qualification
+        == phase.receipt(
+            "qualification",
+            qualified=qualified,
+            report_sha256=sha,
+            policy_evidence_sha256=policy_sha,
+            foreign_control=foreign,
+        )
+        and (not qualified or qualifies(phase, report)),
+        "Archived report or qualification does not match the phase",
+    )
     return report, sha, qualified, foreign
 
 
 def persist(phase, config, directory, output):
     report, sha, qualified, foreign = checked_report(phase, directory)
-    with database.session(config, "results_writer", phase.run.tag(phase.phase)) as (cursor, server):
+    with database.session(config, "results_writer", phase.run.tag(phase.phase)) as (
+        cursor,
+        server,
+    ):
         database.store_report(cursor, config, report)
-    write_json(output, phase.receipt(
-        "stored", report_sha256=sha, qualified=qualified, foreign_control=foreign, runtime=metadata(server),
-    ))
+    write_json(
+        output,
+        phase.receipt(
+            "stored",
+            report_sha256=sha,
+            qualified=qualified,
+            foreign_control=foreign,
+            runtime=metadata(server),
+        ),
+    )
     require(qualified, "The archived report was stored but does not qualify the phase")
 
 
@@ -281,24 +409,48 @@ def readback(run, config, incoming, output):
     foreign = None
     for name in database.PHASES:
         phase = Phase(run, name)
-        report, sha, qualified, phase_foreign = checked_report(phase, incoming / f"lab-report-{name}-1")
+        report, sha, qualified, phase_foreign = checked_report(
+            phase, incoming / f"lab-report-{name}-1"
+        )
         stored = read_json(incoming / f"lab-stored-{name}-1" / "stored.json")
         runtime = stored.get("runtime")
-        require(qualified and runtime_is_valid(runtime) and stored == phase.receipt(
-            "stored", report_sha256=sha, qualified=True, foreign_control=phase_foreign, runtime=runtime,
-        ), "Missing exact storage receipt")
-        require(foreign in (None, phase_foreign), "Foreign control identities differ across phases")
+        require(
+            qualified
+            and runtime_is_valid(runtime)
+            and stored
+            == phase.receipt(
+                "stored",
+                report_sha256=sha,
+                qualified=True,
+                foreign_control=phase_foreign,
+                runtime=runtime,
+            ),
+            "Missing exact storage receipt",
+        )
+        require(
+            foreign in (None, phase_foreign),
+            "Foreign control identities differ across phases",
+        )
         foreign = phase_foreign
         checked[name] = (report, sha)
 
     evidence = {}
-    with database.session(config, "results_viewer", run.tag("readback")) as (cursor, server):
+    with database.session(config, "results_viewer", run.tag("readback")) as (
+        cursor,
+        server,
+    ):
         for name, (report, sha) in checked.items():
             rows = database.verify_result_store(cursor, config, report)
             evidence[name] = {"report_sha256": sha, "result_rows": rows}
-    write_json(output, run.receipt(
-        "readback", phases=evidence, foreign_control=foreign, runtime=metadata(server),
-    ))
+    write_json(
+        output,
+        run.receipt(
+            "readback",
+            phases=evidence,
+            foreign_control=foreign,
+            runtime=metadata(server),
+        ),
+    )
 
 
 def cleanup_foreign(run, path):
@@ -306,12 +458,23 @@ def cleanup_foreign(run, path):
     phases = proof.get("phases")
     foreign = proof.get("foreign_control")
     runtime = proof.get("runtime")
-    require(isinstance(phases, dict) and phases.keys() == set(database.PHASES) and match(HASH, foreign)
-            and runtime_is_valid(runtime)
-            and proof == run.receipt("readback", phases=phases, foreign_control=foreign, runtime=runtime),
-            "Cleanup requires the archived result readback")
+    require(
+        isinstance(phases, dict)
+        and phases.keys() == set(database.PHASES)
+        and match(HASH, foreign)
+        and runtime_is_valid(runtime)
+        and proof
+        == run.receipt(
+            "readback", phases=phases, foreign_control=foreign, runtime=runtime
+        ),
+        "Cleanup requires the archived result readback",
+    )
     for record in phases.values():
-        require(isinstance(record, dict) and record.keys() == {"report_sha256", "result_rows"}
-                and match(HASH, record["report_sha256"]) and record["result_rows"] == len(READER_TYPES),
-                "Cleanup requires a complete readback for every phase")
+        require(
+            isinstance(record, dict)
+            and record.keys() == {"report_sha256", "result_rows"}
+            and match(HASH, record["report_sha256"])
+            and record["result_rows"] == len(READER_TYPES),
+            "Cleanup requires a complete readback for every phase",
+        )
     return foreign

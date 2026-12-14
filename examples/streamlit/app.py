@@ -6,7 +6,13 @@ from pathlib import Path
 import streamlit as st
 
 from accessdiff.compare import (
-    RUN_ERRORS, CaseOutcome, Change, ReportV1, TestComparison, compare_runs, read_report_v1,
+    RUN_ERRORS,
+    CaseOutcome,
+    Change,
+    ReportV1,
+    TestComparison,
+    compare_runs,
+    read_report_v1,
 )
 
 EXAMPLES = {
@@ -16,7 +22,12 @@ EXAMPLES = {
     "error": "Query error",
     "incomparable": "Different data revision",
 }
-STATUS_COLORS = {"PASS": "green", "FAIL": "red", "ERROR": "orange", "INCOMPLETE": "gray"}
+STATUS_COLORS = {
+    "PASS": "green",
+    "FAIL": "red",
+    "ERROR": "orange",
+    "INCOMPLETE": "gray",
+}
 DIAGNOSTICS = {
     "ROW_COUNT_MISMATCH": "Visible row count differs from the expectation.",
     "TICKET_IDS_MISMATCH": "The visible row identifiers differ from the expectation.",
@@ -36,7 +47,9 @@ def show_attempt(report: ReportV1) -> None:
     st.caption("Attempt time: Unknown (V1)")
     st.caption(f"Policy: {report.policy_revision or 'Unknown'}")
     if report.missing_profiles:
-        st.warning("No result for required profiles: " + ", ".join(report.missing_profiles))
+        st.warning(
+            "No result for required profiles: " + ", ".join(report.missing_profiles)
+        )
     elif report.status == "INCOMPLETE":
         st.warning("The attempt did not finish all planned tests.")
     if report.run_error:
@@ -54,7 +67,9 @@ def row_label(row: TestComparison) -> str:
 def show_detail(row: TestComparison) -> None:
     st.markdown(f"**{row.change}**")
     st.write(row.reason)
-    for label, outcome, column in zip(("Baseline", "Candidate"), (row.baseline, row.candidate), st.columns(2)):
+    for label, outcome, column in zip(
+        ("Baseline", "Candidate"), (row.baseline, row.candidate), st.columns(2)
+    ):
         with column:
             st.markdown(f"**{label} · {outcome_status(outcome)}**")
             if outcome is None:
@@ -67,7 +82,9 @@ def show_detail(row: TestComparison) -> None:
             if agent is None:
                 st.caption("Session context unavailable.")
             else:
-                st.caption(f"Session verified · secondary roles off · agent active: {'yes' if agent else 'no'}")
+                st.caption(
+                    f"Session verified · secondary roles off · agent active: {'yes' if agent else 'no'}"
+                )
 
 
 def main() -> None:
@@ -79,18 +96,31 @@ def main() -> None:
     try:
         reports = {key: read_report_v1(REPORT_DIR / f"{key}.json") for key in EXAMPLES}
     except (OSError, ValueError):
-        st.error("Could not load the bundled V1 reports. Check the example files and try again.")
+        st.error(
+            "Could not load the bundled V1 reports. Check the example files and try again."
+        )
         st.stop()
 
     baseline_column, candidate_column = st.columns(2)
     with baseline_column:
         with st.container(border=True, key="baseline-panel"):
-            left = st.selectbox("Baseline run", EXAMPLES, format_func=EXAMPLES.__getitem__, key="baseline")
+            left = st.selectbox(
+                "Baseline run",
+                EXAMPLES,
+                format_func=EXAMPLES.__getitem__,
+                key="baseline",
+            )
             baseline = reports[left]
             show_attempt(baseline)
     with candidate_column:
         with st.container(border=True, key="candidate-panel"):
-            right = st.selectbox("Candidate run", EXAMPLES, index=1, format_func=EXAMPLES.__getitem__, key="candidate")
+            right = st.selectbox(
+                "Candidate run",
+                EXAMPLES,
+                index=1,
+                format_func=EXAMPLES.__getitem__,
+                key="candidate",
+            )
             candidate = reports[right]
             show_attempt(candidate)
 
@@ -107,7 +137,11 @@ def main() -> None:
     for change, count in sorted(counts.items()):
         summary.metric(str(change), count, border=True, width=190)
     only_regressions = st.toggle("Only regressions", key="regressions")
-    visible = tuple(row for row in comparison.rows if not only_regressions or row.change is Change.REGRESSION)
+    visible = tuple(
+        row
+        for row in comparison.rows
+        if not only_regressions or row.change is Change.REGRESSION
+    )
     if not visible:
         st.info("No regressions in this comparison.")
         return

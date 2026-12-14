@@ -50,7 +50,9 @@ class TrustedWorkflowTests(unittest.TestCase):
     def fill_shards(self, invocation=INVOCATION, overrides=None):
         for profile in CASES:
             agent = profile == "a_agent"
-            result = (overrides or {}).get(profile, CaseResult("PASS", agent_activated=agent))
+            result = (overrides or {}).get(
+                profile, CaseResult("PASS", agent_activated=agent)
+            )
             self.write_shard(profile, result, invocation)
 
     def test_assembles_all_profiles_before_reporting_success(self):
@@ -72,7 +74,9 @@ class TrustedWorkflowTests(unittest.TestCase):
         ]
         for number, (phase, outcome, result) in enumerate(scenarios, start=3):
             with self.subTest(phase=phase):
-                invocation = ci_run.Invocation(INVOCATION.run_id, number, INVOCATION.revision, phase)
+                invocation = ci_run.Invocation(
+                    INVOCATION.run_id, number, INVOCATION.revision, phase
+                )
                 destination = self.directory / f"{phase}.json"
                 self.fill_shards(invocation, {"a_service": result})
                 report, states = ci_run.assemble(invocation, self.reports, destination)
@@ -80,14 +84,21 @@ class TrustedWorkflowTests(unittest.TestCase):
                 self.assertTrue(report["complete"])
                 self.assertEqual(set(states.values()), {"RECEIVED"})
                 text = ci_run.render_summary(invocation, report, states)
-                self.assertIn(f"| a_service | RECEIVED | a_service_tickets | {outcome} | {result.diagnostic} |", text)
+                self.assertIn(
+                    f"| a_service | RECEIVED | a_service_tickets | {outcome} | {result.diagnostic} |",
+                    text,
+                )
                 self.assertNotIn(self.writer["account"], text)
                 self.assertIsNotNone(report["revisions"]["policy"])
                 if phase == "regression":
                     self.assertEqual(report["revisions"]["policy"], "omit-a-002-v1")
 
-    def test_no_current_report_marks_profile_missing_even_after_a_pass_on_an_earlier_attempt(self):
-        self.fill_shards(ci_run.Invocation(INVOCATION.run_id, 1, INVOCATION.revision, "baseline"))
+    def test_no_current_report_marks_profile_missing_even_after_a_pass_on_an_earlier_attempt(
+        self,
+    ):
+        self.fill_shards(
+            ci_run.Invocation(INVOCATION.run_id, 1, INVOCATION.revision, "baseline")
+        )
         self.write_shard("a_agent", CaseResult("PASS", agent_activated=True))
         self.write_shard("a_service", CaseResult("PASS", agent_activated=False))
         report, states = ci_run.assemble(INVOCATION, self.reports, self.report)
@@ -103,7 +114,9 @@ class TrustedWorkflowTests(unittest.TestCase):
         self.assertTrue(self.report.exists())
 
     def test_checkpoint_without_a_process_result_cannot_create_a_success(self):
-        self.write_shard("a_agent", CaseResult("PASS", agent_activated=True), marker=False)
+        self.write_shard(
+            "a_agent", CaseResult("PASS", agent_activated=True), marker=False
+        )
         self.write_shard("a_service", CaseResult("PASS", agent_activated=False))
         self.write_shard("b_service", CaseResult("PASS", agent_activated=False))
         report, states = ci_run.assemble(INVOCATION, self.reports, self.report)
@@ -113,18 +126,29 @@ class TrustedWorkflowTests(unittest.TestCase):
         self.assertTrue(all(case["status"] == "PASS" for case in report["results"]))
 
     def test_import_only_receives_verified_run_and_uses_the_bounded_writer(self):
-        self.fill_shards(overrides={"a_service": CaseResult("FAIL", "ROW_COUNT_MISMATCH", False)})
+        self.fill_shards(
+            overrides={"a_service": CaseResult("FAIL", "ROW_COUNT_MISMATCH", False)}
+        )
         report, _ = ci_run.assemble(INVOCATION, self.reports, self.report)
         self.assertEqual(report["status"], "FAIL")
 
         access = Mock()
         access.cursor.return_value = cursor = Mock()
         cursor.execute.return_value.fetchone.return_value = ("ACCEPTED",)
-        snowflake = SimpleNamespace(connector=SimpleNamespace(connect=Mock(return_value=access)))
+        snowflake = SimpleNamespace(
+            connector=SimpleNamespace(connect=Mock(return_value=access))
+        )
         modules = {"snowflake": snowflake, "snowflake.connector": snowflake.connector}
         with (
             patch.dict("sys.modules", modules),
-            patch.dict(os.environ, {"ACCESSDIFF_PROFILE_TOML": profile_toml(ci_run.WRITER_PROFILE, self.writer)}),
+            patch.dict(
+                os.environ,
+                {
+                    "ACCESSDIFF_PROFILE_TOML": profile_toml(
+                        ci_run.WRITER_PROFILE, self.writer
+                    )
+                },
+            ),
             patch.object(ci_run, "github_id_token", return_value="token") as oidc,
             patch.object(ci_run, "verify_context", return_value="10.44.101") as context,
             patch.object(ci_run, "version", return_value="5.3.0"),
@@ -134,14 +158,20 @@ class TrustedWorkflowTests(unittest.TestCase):
         binding = cursor.execute.call_args.args[1]
         self.assertEqual(cursor.execute.call_args.args[0], ci_run.IMPORT_SQL)
         self.assertEqual(json.loads(binding[0]), report)
-        self.assertEqual(snowflake.connector.connect.call_args.kwargs["role"], ci_run.WRITER_SCOPE["role"])
+        self.assertEqual(
+            snowflake.connector.connect.call_args.kwargs["role"],
+            ci_run.WRITER_SCOPE["role"],
+        )
         oidc.assert_called_once_with(self.writer["account"])
         context.assert_called_once_with(cursor, self.writer)
         self.assertNotIn(self.writer["account"], output.getvalue())
 
         altered = dict(report, visibility="internal")
         self.report.write_text(json.dumps(altered), encoding="utf-8")
-        with patch.object(ci_run, "github_id_token") as oidc, self.assertRaises(ValueError):
+        with (
+            patch.object(ci_run, "github_id_token") as oidc,
+            self.assertRaises(ValueError),
+        ):
             ci_run.persist(INVOCATION, self.report)
         oidc.assert_not_called()
 
@@ -150,10 +180,14 @@ class TrustedWorkflowTests(unittest.TestCase):
         path = self.write_shard(profile, CaseResult("PASS", agent_activated=True))
         original = json.loads(path.read_text())
         for field, value in [
-            ("attempt", 1), ("visibility", "internal"), ("tool", {"version": "0.1.0", "revision": "a" * 40}),
+            ("attempt", 1),
+            ("visibility", "internal"),
+            ("tool", {"version": "0.1.0", "revision": "a" * 40}),
         ]:
             with self.subTest(field=field):
-                path.write_text(json.dumps({**original, field: value}), encoding="utf-8")
+                path.write_text(
+                    json.dumps({**original, field: value}), encoding="utf-8"
+                )
                 with self.assertRaises(ValueError):
                     ci_run.read_report(INVOCATION.report(path, profile))
         path.write_text(json.dumps(original), encoding="utf-8")
@@ -162,8 +196,12 @@ class TrustedWorkflowTests(unittest.TestCase):
         self.assertEqual(states[profile], "CONFIGURATION_ERROR")
         self.assertEqual(report["status"], "INCOMPLETE")
 
-    def test_operational_error_exercises_context_verification_for_the_actual_login(self):
-        invocation = ci_run.Invocation(INVOCATION.run_id, 1, INVOCATION.revision, "operational_error")
+    def test_operational_error_exercises_context_verification_for_the_actual_login(
+        self,
+    ):
+        invocation = ci_run.Invocation(
+            INVOCATION.run_id, 1, INVOCATION.revision, "operational_error"
+        )
         reader = {
             "account": self.writer["account"],
             "user": check_phase.IDENTITIES["a_service"][0],
@@ -173,11 +211,21 @@ class TrustedWorkflowTests(unittest.TestCase):
         connection = Mock()
         service_cursor = connection.cursor.return_value
         service_cursor.execute.return_value.fetchone.return_value = (
-            reader["account"], reader["user"], reader["role"], '{"roles":"","value":""}',
-            reader["warehouse"], reader["database"], reader["schema"], False, "10.44.101",
+            reader["account"],
+            reader["user"],
+            reader["role"],
+            '{"roles":"","value":""}',
+            reader["warehouse"],
+            reader["database"],
+            reader["schema"],
+            False,
+            "10.44.101",
         )
         with (
-            patch.dict(os.environ, {"ACCESSDIFF_PROFILE_TOML": profile_toml("a_service", reader)}),
+            patch.dict(
+                os.environ,
+                {"ACCESSDIFF_PROFILE_TOML": profile_toml("a_service", reader)},
+            ),
             patch("accessdiff.suite.connect_profile", return_value=connection) as login,
             redirect_stderr(io.StringIO()),
             redirect_stdout(io.StringIO()),
@@ -192,7 +240,9 @@ class TrustedWorkflowTests(unittest.TestCase):
         self.assertEqual((case.status, case.diagnostic), ("ERROR", "CONTEXT_ERROR"))
         self.assertEqual(service_cursor.execute.call_count, 2)
 
-    def test_writer_failure_reports_a_fixed_phase_and_codes_without_raw_provider_text(self):
+    def test_writer_failure_reports_a_fixed_phase_and_codes_without_raw_provider_text(
+        self,
+    ):
         class LoginError(RuntimeError):
             errno = 390401
             sqlstate = "08001"
@@ -200,11 +250,18 @@ class TrustedWorkflowTests(unittest.TestCase):
         self.fill_shards()
         ci_run.assemble(INVOCATION, self.reports, self.report)
         env = {
-            "GITHUB_RUN_ID": "1234", "GITHUB_RUN_ATTEMPT": "2",
-            "GITHUB_SHA": INVOCATION.revision, "ACCESSDIFF_REFERENCE_PHASE": "baseline",
+            "GITHUB_RUN_ID": "1234",
+            "GITHUB_RUN_ATTEMPT": "2",
+            "GITHUB_SHA": INVOCATION.revision,
+            "ACCESSDIFF_REFERENCE_PHASE": "baseline",
             "ACCESSDIFF_PROFILE_TOML": profile_toml(ci_run.WRITER_PROFILE, self.writer),
         }
-        args = ["persist", str(self.report), "--sha256", ci_run.report_digest(self.report)]
+        args = [
+            "persist",
+            str(self.report),
+            "--sha256",
+            ci_run.report_digest(self.report),
+        ]
         failure = LoginError("RAW PROVIDER DETAIL EXAMPLE_ACCOUNT")
         cursor = Mock()
         connection = Mock()
@@ -212,25 +269,37 @@ class TrustedWorkflowTests(unittest.TestCase):
         connect = Mock(side_effect=failure)
         snowflake = SimpleNamespace(connector=SimpleNamespace(connect=connect))
         with (
-            patch.dict("sys.modules", {"snowflake": snowflake, "snowflake.connector": snowflake.connector}),
+            patch.dict(
+                "sys.modules",
+                {"snowflake": snowflake, "snowflake.connector": snowflake.connector},
+            ),
             patch.dict(os.environ, env),
             patch.object(ci_run, "github_id_token", return_value="token"),
             redirect_stderr(io.StringIO()) as output,
         ):
             self.assertEqual(ci_run.main(args), 2)
-        self.assertEqual(output.getvalue(), "ERROR persist — Snowflake WIF login (390401/08001)\n")
+        self.assertEqual(
+            output.getvalue(), "ERROR persist — Snowflake WIF login (390401/08001)\n"
+        )
 
         connect.side_effect = None
         connect.return_value = connection
         with (
-            patch.dict("sys.modules", {"snowflake": snowflake, "snowflake.connector": snowflake.connector}),
+            patch.dict(
+                "sys.modules",
+                {"snowflake": snowflake, "snowflake.connector": snowflake.connector},
+            ),
             patch.dict(os.environ, env),
             patch.object(ci_run, "github_id_token", return_value="token"),
-            patch.object(ci_run, "verify_context", side_effect=ValueError("RAW CONTEXT DETAIL")),
+            patch.object(
+                ci_run, "verify_context", side_effect=ValueError("RAW CONTEXT DETAIL")
+            ),
             redirect_stderr(io.StringIO()) as output,
         ):
             self.assertEqual(ci_run.main(args), 2)
-        self.assertEqual(output.getvalue(), "ERROR persist — Snowflake writer context\n")
+        self.assertEqual(
+            output.getvalue(), "ERROR persist — Snowflake writer context\n"
+        )
         cursor.execute.assert_not_called()
 
     def test_writer_identity_lookup_failure_reports_only_oidc_claim_matches(self):
@@ -241,11 +310,18 @@ class TrustedWorkflowTests(unittest.TestCase):
         self.fill_shards()
         ci_run.assemble(INVOCATION, self.reports, self.report)
         env = {
-            "GITHUB_RUN_ID": "1234", "GITHUB_RUN_ATTEMPT": "2",
-            "GITHUB_SHA": INVOCATION.revision, "ACCESSDIFF_REFERENCE_PHASE": "baseline",
+            "GITHUB_RUN_ID": "1234",
+            "GITHUB_RUN_ATTEMPT": "2",
+            "GITHUB_SHA": INVOCATION.revision,
+            "ACCESSDIFF_REFERENCE_PHASE": "baseline",
             "ACCESSDIFF_PROFILE_TOML": profile_toml(ci_run.WRITER_PROFILE, self.writer),
         }
-        args = ["persist", str(self.report), "--sha256", ci_run.report_digest(self.report)]
+        args = [
+            "persist",
+            str(self.report),
+            "--sha256",
+            ci_run.report_digest(self.report),
+        ]
         expected = {
             "iss": "https://token.actions.githubusercontent.com",
             "sub": ci_run.WRITER_OIDC_SUBJECT,
@@ -253,8 +329,14 @@ class TrustedWorkflowTests(unittest.TestCase):
         }
         samples = [
             (expected, "iss=yes, sub=yes, aud=yes"),
-            ({**expected, "sub": "UNEXPECTED_ENVIRONMENT\nsecret"}, "iss=yes, sub=no, aud=yes"),
-            ({**expected, "iss": "UNEXPECTED_ISSUER", "aud": "UNEXPECTED_ACCOUNT"}, "iss=no, sub=yes, aud=no"),
+            (
+                {**expected, "sub": "UNEXPECTED_ENVIRONMENT\nsecret"},
+                "iss=yes, sub=no, aud=yes",
+            ),
+            (
+                {**expected, "iss": "UNEXPECTED_ISSUER", "aud": "UNEXPECTED_ACCOUNT"},
+                "iss=no, sub=yes, aud=no",
+            ),
             ({**expected, "aud": [expected["aud"]]}, "iss=yes, sub=yes, aud=yes"),
             (None, None),
         ]
@@ -265,17 +347,25 @@ class TrustedWorkflowTests(unittest.TestCase):
             with self.subTest(matches=matches):
                 token = "malformed-private-token"
                 if claims is not None:
-                    payload = urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+                    payload = (
+                        urlsafe_b64encode(json.dumps(claims).encode())
+                        .decode()
+                        .rstrip("=")
+                    )
                     token = f"header.{payload}.signature"
                 with (
-                    patch.dict("sys.modules", modules), patch.dict(os.environ, env),
+                    patch.dict("sys.modules", modules),
+                    patch.dict(os.environ, env),
                     patch.object(ci_run, "github_id_token", return_value=token),
-                    redirect_stdout(io.StringIO()) as stdout, redirect_stderr(io.StringIO()) as stderr,
+                    redirect_stdout(io.StringIO()) as stdout,
+                    redirect_stderr(io.StringIO()) as stderr,
                 ):
                     self.assertEqual(ci_run.main(args), 2)
                 self.assertEqual(connect.call_args.kwargs["token"], token)
                 self.assertEqual(stdout.getvalue(), "")
-                diagnostic = f"match — {matches}" if matches is not None else "unavailable"
+                diagnostic = (
+                    f"match — {matches}" if matches is not None else "unavailable"
+                )
                 self.assertEqual(
                     stderr.getvalue(),
                     "ERROR persist — Snowflake WIF login (394729/08001)\n"
@@ -284,18 +374,29 @@ class TrustedWorkflowTests(unittest.TestCase):
 
     def test_persist_checks_archived_payload_before_opening_a_connection(self):
         env = {
-            "GITHUB_RUN_ID": "1234", "GITHUB_RUN_ATTEMPT": "2",
-            "GITHUB_SHA": INVOCATION.revision, "ACCESSDIFF_REFERENCE_PHASE": "baseline",
+            "GITHUB_RUN_ID": "1234",
+            "GITHUB_RUN_ATTEMPT": "2",
+            "GITHUB_SHA": INVOCATION.revision,
+            "ACCESSDIFF_REFERENCE_PHASE": "baseline",
         }
         self.reports.mkdir()
         output = self.directory / "outputs"
         summary = self.directory / "summary"
         self.fill_shards()
         with (
-            patch.dict(os.environ, {**env, "GITHUB_OUTPUT": str(output), "GITHUB_STEP_SUMMARY": str(summary)}),
+            patch.dict(
+                os.environ,
+                {
+                    **env,
+                    "GITHUB_OUTPUT": str(output),
+                    "GITHUB_STEP_SUMMARY": str(summary),
+                },
+            ),
             redirect_stdout(io.StringIO()),
         ):
-            self.assertEqual(ci_run.main(["assemble", str(self.reports), str(self.report)]), 0)
+            self.assertEqual(
+                ci_run.main(["assemble", str(self.reports), str(self.report)]), 0
+            )
         digest = output.read_text().strip().removeprefix("report_sha256=")
         self.assertIn("— PASS", summary.read_text())
         self.assertEqual(digest, ci_run.report_digest(self.report))
@@ -315,11 +416,16 @@ class TrustedWorkflowTests(unittest.TestCase):
         workflow = ROOT / ".github/workflows/acd8-trusted-ci.yml"
         jobs = yaml.load(workflow.read_text(), Loader=yaml.BaseLoader)["jobs"]
         environment = jobs["persist"]["environment"]
-        expected_subject = "repo:baremonconsulting@263133107/accessdiff@1490453653:environment:" + environment
+        expected_subject = (
+            "repo:baremonconsulting@263133107/accessdiff@1490453653:environment:"
+            + environment
+        )
         setup = (ROOT / "examples/results/ci-writer.sql").read_text()
         self.assertEqual(ci_run.WRITER_OIDC_SUBJECT, expected_subject)
         self.assertIn(f"SUBJECT = ''{expected_subject}''", setup)
-        self.assertIn(expected_subject, (ROOT / "docs/trusted-snowflake-ci.md").read_text())
+        self.assertIn(
+            expected_subject, (ROOT / "docs/trusted-snowflake-ci.md").read_text()
+        )
 
     def test_writer_runs_after_assembly_even_if_a_profile_fails(self):
         workflow = ROOT / ".github/workflows/acd8-trusted-ci.yml"
@@ -331,8 +437,12 @@ class TrustedWorkflowTests(unittest.TestCase):
 
     def test_public_and_live_jobs_have_disjoint_access(self):
         workflows = ROOT / ".github/workflows"
-        public = yaml.load((workflows / "public-checks.yml").read_text(), Loader=yaml.BaseLoader)
-        live = yaml.load((workflows / "acd8-trusted-ci.yml").read_text(), Loader=yaml.BaseLoader)
+        public = yaml.load(
+            (workflows / "public-checks.yml").read_text(), Loader=yaml.BaseLoader
+        )
+        live = yaml.load(
+            (workflows / "acd8-trusted-ci.yml").read_text(), Loader=yaml.BaseLoader
+        )
         self.assertIn("pull_request", public["on"])
         self.assertEqual(public["permissions"], {"contents": "read"})
         for job in public["jobs"].values():

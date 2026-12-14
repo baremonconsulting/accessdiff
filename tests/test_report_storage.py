@@ -9,14 +9,21 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock
 
-from examples.results.check_storage import REFERENCE_OUTCOMES, VerificationError, denied, verify_outcome
+from examples.results.check_storage import (
+    REFERENCE_OUTCOMES,
+    VerificationError,
+    denied,
+    verify_outcome,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 SQL = ROOT / "examples/results/sql"
 
 
 def reference(name):
-    return json.loads((ROOT / "examples/reports" / f"{name}.json").read_text(encoding="utf-8"))
+    return json.loads(
+        (ROOT / "examples/reports" / f"{name}.json").read_text(encoding="utf-8")
+    )
 
 
 def profile_report(report, alias):
@@ -24,7 +31,9 @@ def profile_report(report, alias):
     shard.update(selected_profile=alias, status="INCOMPLETE", complete=False)
     for result in shard["results"]:
         if result["profile"] != alias:
-            result.update(status="NOT_RUN", diagnostic=None, context=None, query_id=None)
+            result.update(
+                status="NOT_RUN", diagnostic=None, context=None, query_id=None
+            )
     return shard
 
 
@@ -43,19 +52,30 @@ class BoolOr:
 def sqlite_sql(sql):
     """Adapt only the Snowflake syntax used by the local view harness."""
     sql = sql.replace("CREATE SECURE VIEW", "CREATE VIEW")
-    sql = sql.replace("FROM RUN_REPORT_FIELDS_V1 r, LATERAL FLATTEN(INPUT => r.TEST_RESULTS) f",
-                      "FROM RUN_REPORT_FIELDS_V1 r, json_each(r.TEST_RESULTS) f")
-    sql = re.sub(r"\b(REPORT|f\.VALUE):([a-z_.]+)::(?:VARCHAR|BOOLEAN|ARRAY)",
-                 r"json_extract(\1, '$.\2')", sql)
+    sql = sql.replace(
+        "FROM RUN_REPORT_FIELDS_V1 r, LATERAL FLATTEN(INPUT => r.TEST_RESULTS) f",
+        "FROM RUN_REPORT_FIELDS_V1 r, json_each(r.TEST_RESULTS) f",
+    )
+    sql = re.sub(
+        r"\b(REPORT|f\.VALUE):([a-z_.]+)::(?:VARCHAR|BOOLEAN|ARRAY)",
+        r"json_extract(\1, '$.\2')",
+        sql,
+    )
     sql = sql.replace("IFF(", "IIF(")
     original = """  SELECT r.RUN_ID, r.ATTEMPT, r.TOOL_VERSION, r.TOOL_REVISION, r.DATA_REVISION,
          r.EXPECTATIONS_REVISION, r.BASELINE_POLICY_REVISION, r.POLICY_REVISION, r.CONTEXT_REVISION
 """
     # SQLite filters window functions through an outer select.
-    sql = sql.replace(original, "  SELECT * FROM (\n" + original.rstrip()
-                      + ",\n      ROW_NUMBER() OVER (PARTITION BY r.RUN_ID, r.ATTEMPT ORDER BY r.REPORT_SHA256) AS pos\n")
-    sql = sql.replace("  QUALIFY ROW_NUMBER() OVER (PARTITION BY r.RUN_ID, r.ATTEMPT ORDER BY r.REPORT_SHA256) = 1",
-                      "  ) WHERE pos = 1")
+    sql = sql.replace(
+        original,
+        "  SELECT * FROM (\n"
+        + original.rstrip()
+        + ",\n      ROW_NUMBER() OVER (PARTITION BY r.RUN_ID, r.ATTEMPT ORDER BY r.REPORT_SHA256) AS pos\n",
+    )
+    sql = sql.replace(
+        "  QUALIFY ROW_NUMBER() OVER (PARTITION BY r.RUN_ID, r.ATTEMPT ORDER BY r.REPORT_SHA256) = 1",
+        "  ) WHERE pos = 1",
+    )
     return sql
 
 
@@ -84,7 +104,12 @@ class AccessCheckTests(unittest.TestCase):
                 self.errno = number
                 self.sqlstate = state
 
-        for number, state in ((2003, "02000"), (2003, "42S02"), (3001, "42501"), (2141, "42601")):
+        for number, state in (
+            (2003, "02000"),
+            (2003, "42S02"),
+            (3001, "42501"),
+            (2141, "42601"),
+        ):
             with self.subTest(state=state):
                 cursor = Mock()
                 cursor.execute.side_effect = SnowflakeError(number, state)
@@ -107,12 +132,17 @@ class ReportStorageTests(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.db.row_factory = sqlite3.Row
         self.db.create_aggregate("BOOLOR_AGG", 1, BoolOr)
-        self.db.executescript((SQL / "10-report-artifacts-v1.sql").read_text().split("\nCOMMENT =")[0] + ";")
+        self.db.executescript(
+            (SQL / "10-report-artifacts-v1.sql").read_text().split("\nCOMMENT =")[0]
+            + ";"
+        )
         self.db.executescript(sqlite_sql((SQL / "30-results-v1.sql").read_text()))
         self.session = LocalSession(self.db)
         source = (SQL / "20-ingest-report-v1.sql").read_text()
         self.handler = {}
-        exec(compile(source.split("$$")[1], "INGEST_RUN_REPORT_V1", "exec"), self.handler)
+        exec(
+            compile(source.split("$$")[1], "INGEST_RUN_REPORT_V1", "exec"), self.handler
+        )
         self.ingest = self.handler["ingest"]
 
     def post(self, report):
@@ -131,19 +161,37 @@ class ReportStorageTests(unittest.TestCase):
                 self.assertEqual(self.post(report), "ACCEPTED")
                 actual = self.rows(report["run_id"])
                 verify_outcome(actual, *REFERENCE_OUTCOMES[name])
-                for row, result in zip(actual, sorted(report["results"], key=lambda t: t["profile"]), strict=True):
+                for row, result in zip(
+                    actual,
+                    sorted(report["results"], key=lambda t: t["profile"]),
+                    strict=True,
+                ):
                     self.assertEqual(row["RUN_STATUS"], report["status"])
                     self.assertEqual(bool(row["COMPLETE"]), report["complete"])
                     self.assertEqual(row["TEST_STATUS"], result["status"])
                     self.assertEqual(row["DIAGNOSTIC"], result["diagnostic"])
                     self.assertEqual(row["TOOL_REVISION"], report["tool"]["revision"])
                     self.assertEqual(row["DATA_REVISION"], report["revisions"]["data"])
-                    self.assertEqual(row["EXPECTATIONS_REVISION"], report["revisions"]["expectations"])
-                    self.assertEqual(row["BASELINE_POLICY_REVISION"], report["revisions"]["baseline_policy"])
-                    self.assertEqual(row["POLICY_REVISION"], report["revisions"]["policy"])
-                    self.assertEqual(row["CONTEXT_REVISION"], report["revisions"]["context"])
-                    self.assertEqual(row["AGENT_ACTIVATED"],
-                                     result["context"]["agent_activated"] if result["context"] else None)
+                    self.assertEqual(
+                        row["EXPECTATIONS_REVISION"],
+                        report["revisions"]["expectations"],
+                    )
+                    self.assertEqual(
+                        row["BASELINE_POLICY_REVISION"],
+                        report["revisions"]["baseline_policy"],
+                    )
+                    self.assertEqual(
+                        row["POLICY_REVISION"], report["revisions"]["policy"]
+                    )
+                    self.assertEqual(
+                        row["CONTEXT_REVISION"], report["revisions"]["context"]
+                    )
+                    self.assertEqual(
+                        row["AGENT_ACTIVATED"],
+                        result["context"]["agent_activated"]
+                        if result["context"]
+                        else None,
+                    )
 
     def test_live_verifier_checks_the_number_of_each_outcome(self):
         report = reference("fail")
@@ -161,18 +209,29 @@ class ReportStorageTests(unittest.TestCase):
         first["required_profiles"].reverse()
         first["results"].reverse()
         self.assertEqual(self.post(first), "ACCEPTED")
-        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM RUN_REPORT_ARTIFACTS_V1").fetchone()[0], 1)
+        self.assertEqual(
+            self.db.execute("SELECT COUNT(*) FROM RUN_REPORT_ARTIFACTS_V1").fetchone()[
+                0
+            ],
+            1,
+        )
         initial = self.rows(run_id)
-        self.assertEqual({row["PROFILE"] for row in initial if not row["PROFILE_REPORTED"]},
-                         {"a_service", "b_service"})
+        self.assertEqual(
+            {row["PROFILE"] for row in initial if not row["PROFILE_REPORTED"]},
+            {"a_service", "b_service"},
+        )
         self.assertEqual({row["RUN_STATUS"] for row in initial}, {"INCOMPLETE"})
         self.assertEqual({row["MISSING_PROFILE_COUNT"] for row in initial}, {2})
 
         # A concurrent receipt may bypass the INSERT check. Manually duplicate
         # it to exercise the reducer independently of sequential write behavior.
-        self.db.execute("INSERT INTO RUN_REPORT_ARTIFACTS_V1 SELECT * FROM RUN_REPORT_ARTIFACTS_V1")
+        self.db.execute(
+            "INSERT INTO RUN_REPORT_ARTIFACTS_V1 SELECT * FROM RUN_REPORT_ARTIFACTS_V1"
+        )
         for profile in ("b_service", "a_service"):
-            self.assertEqual(self.post(profile_report(reference_report, profile)), "ACCEPTED")
+            self.assertEqual(
+                self.post(profile_report(reference_report, profile)), "ACCEPTED"
+            )
         final = self.rows(run_id)
         self.assertEqual(len(final), 3)
         self.assertEqual({row["RUN_STATUS"] for row in final}, {"PASS"})
@@ -224,27 +283,37 @@ class ReportStorageTests(unittest.TestCase):
         self.assertEqual(len(rows), 3)
         self.assertEqual({r["RUN_DIAGNOSTIC"] for r in rows}, {"RESULT_CONFLICT"})
         self.assertEqual({r["RUN_STATUS"] for r in rows}, {"INCOMPLETE"})
-        self.assertEqual([r["TEST_STATUS"] for r in rows], ["CONFLICT", "CONFLICT", "PASS"])
+        self.assertEqual(
+            [r["TEST_STATUS"] for r in rows], ["CONFLICT", "CONFLICT", "PASS"]
+        )
 
     def test_startup_error_is_visible_and_blocks_completion_for_same_attempt(self):
         report = reference("pass")
         start_error = copy.deepcopy(report)
         start_error.update(
-            complete=False, status="INCOMPLETE", run_error="CONFIGURATION_ERROR",
-            required_profiles=[], results=[],
+            complete=False,
+            status="INCOMPLETE",
+            run_error="CONFIGURATION_ERROR",
+            required_profiles=[],
+            results=[],
         )
         for field in ("data", "expectations", "baseline_policy"):
             start_error["revisions"][field] = None
         self.assertEqual(self.post(start_error), "ACCEPTED")
-        row, = self.rows(report["run_id"])
+        (row,) = self.rows(report["run_id"])
         self.assertEqual(row["RUN_STATUS"], "INCOMPLETE")
         self.assertEqual(row["RUN_DIAGNOSTIC"], "CONFIGURATION_ERROR")
         self.assertIsNone(row["PROFILE"])
         self.assertEqual(self.post(report), "ACCEPTED")
-        self.assertEqual({r["RUN_STATUS"] for r in self.rows(report["run_id"])}, {"INCOMPLETE"})
+        self.assertEqual(
+            {r["RUN_STATUS"] for r in self.rows(report["run_id"])}, {"INCOMPLETE"}
+        )
         report["attempt"] += 1
         self.assertEqual(self.post(report), "ACCEPTED")
-        self.assertEqual({r["RUN_STATUS"] for r in self.rows(report["run_id"], report["attempt"])}, {"PASS"})
+        self.assertEqual(
+            {r["RUN_STATUS"] for r in self.rows(report["run_id"], report["attempt"])},
+            {"PASS"},
+        )
 
     def test_invalid_or_internal_input_never_reaches_storage(self):
         changes = (
@@ -258,10 +327,14 @@ class ReportStorageTests(unittest.TestCase):
             lambda r: r["required_profiles"].pop(),
             lambda r: r["required_profiles"].append("b_service"),
             lambda r: r["results"].append(r["results"][0]),
-            lambda r: r["results"][0].update(query_id="00000000-0000-0000-0000-000000000001"),
+            lambda r: r["results"][0].update(
+                query_id="00000000-0000-0000-0000-000000000001"
+            ),
             lambda r: r["results"][0].update(contact_value="PRIVATE_CONTACT"),
             lambda r: r["results"][0]["context"].update(secondary_roles_disabled=1),
-            lambda r: r["results"][0].update(status="FAIL", diagnostic="PRIVATE_RAW_EXCEPTION"),
+            lambda r: r["results"][0].update(
+                status="FAIL", diagnostic="PRIVATE_RAW_EXCEPTION"
+            ),
             lambda r: r.update(selected_profile="a_service"),
             lambda r: r.update(status="INCOMPLETE", complete=False),
         )
@@ -273,7 +346,15 @@ class ReportStorageTests(unittest.TestCase):
         invalid = '{"run_id": "a", "run_id": "b"}'
         self.assertEqual(self.ingest(self.session, invalid), "INVALID_REPORT")
         valid = json.dumps(reference("pass"))
-        self.assertEqual(self.ingest(self.session, valid.replace('"schema_version": 1', '"schema_version": 1, "schema_version": 1')), "INVALID_REPORT")
+        self.assertEqual(
+            self.ingest(
+                self.session,
+                valid.replace(
+                    '"schema_version": 1', '"schema_version": 1, "schema_version": 1'
+                ),
+            ),
+            "INVALID_REPORT",
+        )
         self.assertEqual(self.session.calls, 0)
 
     def test_write_uses_bind_parameters_and_a_normalized_payload(self):
@@ -283,14 +364,41 @@ class ReportStorageTests(unittest.TestCase):
         self.assertNotIn(report["run_id"], statement)
         self.assertEqual(statement.count("?"), 5)
         self.assertEqual(binds[:2], [report["run_id"], str(report["attempt"])])
-        self.assertEqual(binds[2], hashlib.sha256(binds[-1].encode("ascii")).hexdigest())
-        self.assertTrue(all("query_id" not in t for t in json.loads(binds[-1])["results"]))
+        self.assertEqual(
+            binds[2], hashlib.sha256(binds[-1].encode("ascii")).hexdigest()
+        )
+        self.assertTrue(
+            all("query_id" not in t for t in json.loads(binds[-1])["results"])
+        )
         columns = self.rows(report["run_id"])[0].keys()
-        self.assertEqual(columns, [
-            "RUN_ID", "ATTEMPT", "PREVIOUS_ATTEMPT", "SCHEMA_VERSION", "TOOL_VERSION",
-            "TOOL_REVISION", "DATA_REVISION", "EXPECTATIONS_REVISION", "BASELINE_POLICY_REVISION",
-            "POLICY_REVISION", "CONTEXT_REVISION", "RUN_STATUS", "COMPLETE", "RUN_DIAGNOSTIC",
-            "REQUIRED_PROFILE_COUNT", "MISSING_PROFILE_COUNT", "REQUIRED_TEST_COUNT",
-            "FINISHED_TEST_COUNT", "PROFILE", "PROFILE_REPORTED", "TEST_ID", "TEST_STATUS",
-            "DIAGNOSTIC", "CONTEXT_VERIFIED", "SECONDARY_ROLES_DISABLED", "AGENT_ACTIVATED",
-        ])
+        self.assertEqual(
+            columns,
+            [
+                "RUN_ID",
+                "ATTEMPT",
+                "PREVIOUS_ATTEMPT",
+                "SCHEMA_VERSION",
+                "TOOL_VERSION",
+                "TOOL_REVISION",
+                "DATA_REVISION",
+                "EXPECTATIONS_REVISION",
+                "BASELINE_POLICY_REVISION",
+                "POLICY_REVISION",
+                "CONTEXT_REVISION",
+                "RUN_STATUS",
+                "COMPLETE",
+                "RUN_DIAGNOSTIC",
+                "REQUIRED_PROFILE_COUNT",
+                "MISSING_PROFILE_COUNT",
+                "REQUIRED_TEST_COUNT",
+                "FINISHED_TEST_COUNT",
+                "PROFILE",
+                "PROFILE_REPORTED",
+                "TEST_ID",
+                "TEST_STATUS",
+                "DIAGNOSTIC",
+                "CONTEXT_VERIFIED",
+                "SECONDARY_ROLES_DISABLED",
+                "AGENT_ACTIVATED",
+            ],
+        )

@@ -33,7 +33,11 @@ PROFILE = {
     "database": "EXAMPLE_DB",
     "schema": "REFERENCE",
 }
-IDENTITIES = {"a_service": "EXAMPLE_SERVICE", "a_agent": "EXAMPLE_AGENT", "b_service": "EXAMPLE_OTHER"}
+IDENTITIES = {
+    "a_service": "EXAMPLE_SERVICE",
+    "a_agent": "EXAMPLE_AGENT",
+    "b_service": "EXAMPLE_OTHER",
+}
 RESULTS = {
     "a_service": [("A-001", "synthetic-a-one"), ("A-002", "synthetic-a-two")],
     "a_agent": [("A-001", "***MASKED***"), ("A-002", "***MASKED***")],
@@ -51,14 +55,23 @@ class SuiteCommandTests(unittest.TestCase):
         shutil.copytree(REFERENCE / "queries", self.directory / "queries")
         self.suite.write_bytes((REFERENCE / "expectations-v1.yaml").read_bytes())
         self.query = (self.directory / "queries/visible-tickets.sql").read_text()
-        self.profiles.write_text("\n".join(
-            f"[profiles.{name}]\n" + "\n".join(
-                f'{key} = "{value}"' for key, value in {
-                    **PROFILE, "user": user, "user_type": "SERVICE_AGENT" if name == "a_agent" else "SERVICE",
-                }.items()
-            )
-            for name, user in IDENTITIES.items()
-        ), encoding="utf-8")
+        self.profiles.write_text(
+            "\n".join(
+                f"[profiles.{name}]\n"
+                + "\n".join(
+                    f'{key} = "{value}"'
+                    for key, value in {
+                        **PROFILE,
+                        "user": user,
+                        "user_type": "SERVICE_AGENT"
+                        if name == "a_agent"
+                        else "SERVICE",
+                    }.items()
+                )
+                for name, user in IDENTITIES.items()
+            ),
+            encoding="utf-8",
+        )
         self.connect = Mock(side_effect=self.connect_profile)
         self.cursors = {}
         self.connection_objects = []
@@ -68,11 +81,20 @@ class SuiteCommandTests(unittest.TestCase):
         self.error_query_id = None
 
     def connect_profile(self, **kwargs):
-        name = next(name for name, user in IDENTITIES.items() if kwargs.get("user") == user)
+        name = next(
+            name for name, user in IDENTITIES.items() if kwargs.get("user") == user
+        )
         cursor = Mock()
         context = [
-            ACCOUNT, kwargs["user"], PROFILE["role"], '{"roles":"","value":"NONE"}',
-            PROFILE["warehouse"], PROFILE["database"], PROFILE["schema"], name == "a_agent", "10.44.101",
+            ACCOUNT,
+            kwargs["user"],
+            PROFILE["role"],
+            '{"roles":"","value":"NONE"}',
+            PROFILE["warehouse"],
+            PROFILE["database"],
+            PROFILE["schema"],
+            name == "a_agent",
+            "10.44.101",
         ]
         for index, value in self.context_overrides.get(name, {}).items():
             context[index] = value
@@ -112,31 +134,71 @@ class SuiteCommandTests(unittest.TestCase):
         stdout, stderr = io.StringIO(), io.StringIO()
         with (
             patch.dict(os.environ, env, clear=True),
-            patch.dict(sys.modules, {"snowflake": snowflake, "snowflake.connector": connector}),
-            patch("accessdiff.pilot.github_id_token", return_value="PRIVATE_ID_TOKEN") as token_request,
-            redirect_stdout(stdout), redirect_stderr(stderr),
+            patch.dict(
+                sys.modules, {"snowflake": snowflake, "snowflake.connector": connector}
+            ),
+            patch(
+                "accessdiff.pilot.github_id_token", return_value="PRIVATE_ID_TOKEN"
+            ) as token_request,
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
         ):
-            status = main(["test", str(self.suite), "--profiles", str(self.profiles), *args])
+            status = main(
+                ["test", str(self.suite), "--profiles", str(self.profiles), *args]
+            )
         self.token_request = token_request
         output = stdout.getvalue() + stderr.getvalue()
-        for value in (ACCOUNT, *IDENTITIES.values(), "PRIVATE_REQUEST_CREDENTIAL", "PRIVATE_ID_TOKEN",
-                      "PRIVATE_SQL_OR_SECRET_MARKER", "synthetic-a-two", "***MASKED***", "SELECT"):
+        for value in (
+            ACCOUNT,
+            *IDENTITIES.values(),
+            "PRIVATE_REQUEST_CREDENTIAL",
+            "PRIVATE_ID_TOKEN",
+            "PRIVATE_SQL_OR_SECRET_MARKER",
+            "synthetic-a-two",
+            "***MASKED***",
+            "SELECT",
+        ):
             self.assertNotIn(value, output)
         return status, output
 
     def invoke_report(self, *args, name="example", policy="team-visibility-v1"):
         path = self.directory / f"{name}.json"
         code, output = self.invoke(
-            "--report", str(path), "--run-id", name, "--attempt", "2",
-            "--tool-revision", TOOL_REVISION, "--policy-revision", policy,
-            "--context-revision", "example-profiles-v1", "--query-tag", "PRIVATE_QUERY_TAG",
+            "--report",
+            str(path),
+            "--run-id",
+            name,
+            "--attempt",
+            "2",
+            "--tool-revision",
+            TOOL_REVISION,
+            "--policy-revision",
+            policy,
+            "--context-revision",
+            "example-profiles-v1",
+            "--query-tag",
+            "PRIVATE_QUERY_TAG",
             *args,
         )
         self.assertEqual(path.stat().st_mode & 0o777, 0o600)
         content = path.read_text(encoding="utf-8")
-        for value in (ACCOUNT, *IDENTITIES.values(), PROFILE["role"], PROFILE["warehouse"],
-                      PROFILE["database"], PROFILE["schema"], "PRIVATE_", "SELECT",
-                      "A-001", "A-002", "A-UNKNOWN", "B-001", "B-002", "synthetic-", "***MASKED***"):
+        for value in (
+            ACCOUNT,
+            *IDENTITIES.values(),
+            PROFILE["role"],
+            PROFILE["warehouse"],
+            PROFILE["database"],
+            PROFILE["schema"],
+            "PRIVATE_",
+            "SELECT",
+            "A-001",
+            "A-002",
+            "A-UNKNOWN",
+            "B-001",
+            "B-002",
+            "synthetic-",
+            "***MASKED***",
+        ):
             self.assertNotIn(value, content)
         self.assertNotIn("PRIVATE_", output)
         return code, json.loads(content)
@@ -162,36 +224,49 @@ class SuiteCommandTests(unittest.TestCase):
                     self.error_query_id = FAILED_QUERY_ID
                 if name == "incomplete":
                     options = ("--profile", "a_agent")
-                status, report = self.invoke_report(*options, name=f"example-{name}", policy=policy)
+                status, report = self.invoke_report(
+                    *options, name=f"example-{name}", policy=policy
+                )
                 self.assertEqual(status, code)
                 self.assertEqual(report["status"], outcome)
-                self.assertEqual([item["status"] for item in report["results"]], statuses)
+                self.assertEqual(
+                    [item["status"] for item in report["results"]], statuses
+                )
                 self.assertEqual(report["required_profiles"], sorted(IDENTITIES))
                 self.assertEqual(report["complete"], name != "incomplete")
                 self.assertEqual(report["visibility"], "sanitized")
                 self.assertNotIn(TEST_QUERY_ID, json.dumps(report))
                 self.assertNotIn(FAILED_QUERY_ID, json.dumps(report))
 
-                reference = json.loads((EXAMPLES / "reports" / f"{name}.json").read_text())
+                reference = json.loads(
+                    (EXAMPLES / "reports" / f"{name}.json").read_text()
+                )
                 self.assertEqual(report["schema_version"], 1)
                 # Compare the contract independently of the distribution version under test.
                 reference["tool"]["version"] = report["tool"]["version"]
                 self.assertEqual(report, reference)
 
-    def test_selected_failure_preserves_the_outcome_without_claiming_suite_coverage(self):
+    def test_selected_failure_preserves_the_outcome_without_claiming_suite_coverage(
+        self,
+    ):
         self.rows["a_service"].pop()
         code, report = self.invoke_report("--profile", "a_service")
         self.assertEqual(code, 1)
         self.assertEqual(report["status"], "INCOMPLETE")
         self.assertEqual(report["selected_profile"], "a_service")
-        self.assertEqual([item["status"] for item in report["results"]], ["FAIL", "NOT_RUN", "NOT_RUN"])
+        self.assertEqual(
+            [item["status"] for item in report["results"]],
+            ["FAIL", "NOT_RUN", "NOT_RUN"],
+        )
 
         def keep_service_only(suite):
             suite.pop("controlled_regression")
             suite["tests"] = suite["tests"][:1]
 
         self.edit_suite(keep_service_only)
-        code, report = self.invoke_report("--profile", "a_service", name="single-profile-suite")
+        code, report = self.invoke_report(
+            "--profile", "a_service", name="single-profile-suite"
+        )
         self.assertEqual(code, 1)
         self.assertTrue(report["complete"])
         self.assertEqual(report["status"], "FAIL")
@@ -214,7 +289,10 @@ class SuiteCommandTests(unittest.TestCase):
 
     def test_missing_query_id_does_not_copy_the_previous_statement_or_exception(self):
         self.execution_error = "a_agent"
-        for name, value in (("absent", None), ("unsafe", "PRIVATE_SQL_OR_SECRET_MARKER")):
+        for name, value in (
+            ("absent", None),
+            ("unsafe", "PRIVATE_SQL_OR_SECRET_MARKER"),
+        ):
             with self.subTest(value=name):
                 self.error_query_id = value
                 _, report = self.invoke_report("--include-query-ids", name=name)
@@ -224,11 +302,15 @@ class SuiteCommandTests(unittest.TestCase):
     def test_the_query_id_survives_a_fetch_error(self):
         def fail_fetch(**kwargs):
             connection = self.connect_profile(**kwargs)
-            connection.cursor.return_value.fetchall.side_effect = RuntimeError("PRIVATE_FETCH_ERROR")
+            connection.cursor.return_value.fetchall.side_effect = RuntimeError(
+                "PRIVATE_FETCH_ERROR"
+            )
             return connection
 
         self.connect.side_effect = fail_fetch
-        code, report = self.invoke_report("--profile", "a_service", "--include-query-ids")
+        code, report = self.invoke_report(
+            "--profile", "a_service", "--include-query-ids"
+        )
         self.assertEqual(code, 2)
         result = report["results"][0]
         self.assertEqual(result["status"], "ERROR")
@@ -251,8 +333,10 @@ class SuiteCommandTests(unittest.TestCase):
         self.rows["a_agent"][0] = ("A-001", "PRIVATE_CONTACT")
         code, report = self.invoke_report()
         self.assertEqual(code, 1)
-        self.assertEqual([item["diagnostic"] for item in report["results"]],
-                         ["TICKET_IDS_MISMATCH", "CONTACT_VALUE_MISMATCH", None])
+        self.assertEqual(
+            [item["diagnostic"] for item in report["results"]],
+            ["TICKET_IDS_MISMATCH", "CONTACT_VALUE_MISMATCH", None],
+        )
 
     def test_interruption_preserves_completed_and_pending_tests(self):
         path = self.directory / "example.json"
@@ -268,14 +352,20 @@ class SuiteCommandTests(unittest.TestCase):
         code, report = self.invoke_report()
         self.assertEqual(code, 2)
         self.assertEqual(len(checkpoints), 2)
-        self.assertEqual([r["status"] for r in checkpoints[0]["results"]],
-                         ["NOT_RUN", "NOT_RUN", "NOT_RUN"])
-        self.assertEqual([r["status"] for r in checkpoints[1]["results"]],
-                         ["PASS", "NOT_RUN", "NOT_RUN"])
+        self.assertEqual(
+            [r["status"] for r in checkpoints[0]["results"]],
+            ["NOT_RUN", "NOT_RUN", "NOT_RUN"],
+        )
+        self.assertEqual(
+            [r["status"] for r in checkpoints[1]["results"]],
+            ["PASS", "NOT_RUN", "NOT_RUN"],
+        )
         self.assertFalse(report["complete"])
         self.assertEqual(report["status"], "INCOMPLETE")
         self.assertEqual(report["run_error"], "INTERRUPTED")
-        self.assertEqual([r["status"] for r in report["results"]], ["PASS", "ERROR", "NOT_RUN"])
+        self.assertEqual(
+            [r["status"] for r in report["results"]], ["PASS", "ERROR", "NOT_RUN"]
+        )
         self.assertEqual(report["results"][1]["diagnostic"], "INTERRUPTED")
 
     def test_configuration_error_keeps_a_validated_manifest(self):
@@ -295,11 +385,15 @@ class SuiteCommandTests(unittest.TestCase):
         code, _ = self.invoke("--report", str(path))
         self.assertEqual(code, 2)
         report = json.loads(path.read_text())
-        self.assertRegex(report["run_id"], r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+        self.assertRegex(
+            report["run_id"], r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+        )
         self.assertEqual(report["attempt"], 1)
         self.assertIsNone(report["tool"]["revision"])
         self.assertEqual(report["run_error"], "CONFIGURATION_ERROR")
-        self.assertTrue(all(revision is None for revision in report["revisions"].values()))
+        self.assertTrue(
+            all(revision is None for revision in report["revisions"].values())
+        )
         self.assertEqual(report["results"], [])
         self.connect.assert_not_called()
 
@@ -308,7 +402,10 @@ class SuiteCommandTests(unittest.TestCase):
         prior.write_text("original evidence", encoding="utf-8")
         self.assertEqual(self.invoke("--report", str(prior))[0], 2)
         self.assertEqual(prior.read_text(encoding="utf-8"), "original evidence")
-        self.assertEqual(self.invoke("--report", str(self.directory / "absent" / "report.json"))[0], 2)
+        self.assertEqual(
+            self.invoke("--report", str(self.directory / "absent" / "report.json"))[0],
+            2,
+        )
         self.connect.assert_not_called()
 
     def edit_suite(self, edit):
@@ -327,9 +424,11 @@ class SuiteCommandTests(unittest.TestCase):
         self.assertIn("PASS", output)
         self.assertEqual(set(self.cursors), set(IDENTITIES))
         for cursors in self.cursors.values():
-            cursor, = cursors
-            self.assertEqual([call.args[0] for call in cursor.execute.call_args_list],
-                             ["USE SECONDARY ROLES NONE", CONTEXT_SQL, self.query])
+            (cursor,) = cursors
+            self.assertEqual(
+                [call.args[0] for call in cursor.execute.call_args_list],
+                ["USE SECONDARY ROLES NONE", CONTEXT_SQL, self.query],
+            )
             self.assertEqual(cursor.execute.call_args.kwargs.get("num_statements"), 1)
             cursor.close.assert_called_once()
         for connection in self.connection_objects:
@@ -352,15 +451,27 @@ class SuiteCommandTests(unittest.TestCase):
 
     def test_a_case_can_expect_no_visible_rows(self):
         self.rows["b_service"] = []
-        self.edit_suite(lambda suite: suite["tests"][2].update(expect={
-            "count": 0, "ticket_ids": [], "contacts": {},
-        }))
+        self.edit_suite(
+            lambda suite: suite["tests"][2].update(
+                expect={
+                    "count": 0,
+                    "ticket_ids": [],
+                    "contacts": {},
+                }
+            )
+        )
         self.assertEqual(self.invoke()[0], 0)
 
     def test_each_context_mismatch_fails_before_the_fixture_query(self):
         for index, value in {
-            0: "WRONG-ACCOUNT", 1: "WRONG_USER", 2: "WRONG_ROLE", 3: '{"roles":["EXTRA"],"value":"ALL"}',
-            4: "WRONG_WAREHOUSE", 5: "WRONG_DB", 6: "WRONG_SCHEMA", 7: "false",
+            0: "WRONG-ACCOUNT",
+            1: "WRONG_USER",
+            2: "WRONG_ROLE",
+            3: '{"roles":["EXTRA"],"value":"ALL"}',
+            4: "WRONG_WAREHOUSE",
+            5: "WRONG_DB",
+            6: "WRONG_SCHEMA",
+            7: "false",
         }.items():
             with self.subTest(field=index):
                 self.cursors.clear()
@@ -368,9 +479,11 @@ class SuiteCommandTests(unittest.TestCase):
                 code, output = self.invoke()
                 self.assertEqual(code, 2)
                 self.assertIn("ERROR a_service_tickets", output)
-                cursor, = self.cursors["a_service"]
-                self.assertEqual([call.args[0] for call in cursor.execute.call_args_list],
-                                 ["USE SECONDARY ROLES NONE", CONTEXT_SQL])
+                (cursor,) = self.cursors["a_service"]
+                self.assertEqual(
+                    [call.args[0] for call in cursor.execute.call_args_list],
+                    ["USE SECONDARY ROLES NONE", CONTEXT_SQL],
+                )
 
     def test_error_takes_precedence_over_a_verified_deviation(self):
         self.rows["a_service"] = RESULTS["a_service"][:1]
@@ -403,7 +516,9 @@ class SuiteCommandTests(unittest.TestCase):
             lambda suite: suite["tests"][2].update(query="queries/missing.sql"),
             lambda suite: suite["tests"][2].update(query="../outside.sql"),
             lambda suite: suite["tests"][2]["expect"].update(count=True),
-            lambda suite: suite["tests"][2]["expect"].update(contacts={"B-001": None, "B-002": "contact"}),
+            lambda suite: suite["tests"][2]["expect"].update(
+                contacts={"B-001": None, "B-002": "contact"}
+            ),
         )
         for edit in invalid:
             with self.subTest(edit=edit):
@@ -419,22 +534,37 @@ class SuiteCommandTests(unittest.TestCase):
 
     def test_non_select_query_is_rejected_before_login(self):
         query_file = self.directory / "queries/visible-tickets.sql"
-        query_file.write_text("-- SELECT in a comment\nVALUES (1, 2);\n", encoding="utf-8")
+        query_file.write_text(
+            "-- SELECT in a comment\nVALUES (1, 2);\n", encoding="utf-8"
+        )
         self.assertEqual(self.invoke()[0], 2)
         self.connect.assert_not_called()
 
     def test_administrative_profile_disables_the_run(self):
-        self.profiles.write_text(self.profiles.read_text().replace(
-            'role = "EXAMPLE_READER"', 'role = "ACCOUNTADMIN"', 1,
-        ), encoding="utf-8")
+        self.profiles.write_text(
+            self.profiles.read_text().replace(
+                'role = "EXAMPLE_READER"',
+                'role = "ACCOUNTADMIN"',
+                1,
+            ),
+            encoding="utf-8",
+        )
         self.assertEqual(self.invoke()[0], 2)
         self.connect.assert_not_called()
 
     def test_selected_named_connection_uses_the_verified_profile_and_query_tag(self):
         connections = self.directory / "connections.toml"
-        connections.write_text('[a_agent]\nauthenticator = "SNOWFLAKE_JWT"\n', encoding="utf-8")
-        status, output = self.invoke("--profile", "a_agent", "--connections", str(connections),
-                                     "--query-tag", "ACD5:123:1:baseline")
+        connections.write_text(
+            '[a_agent]\nauthenticator = "SNOWFLAKE_JWT"\n', encoding="utf-8"
+        )
+        status, output = self.invoke(
+            "--profile",
+            "a_agent",
+            "--connections",
+            str(connections),
+            "--query-tag",
+            "ACD5:123:1:baseline",
+        )
         self.assertEqual(status, 0)
         self.assertIn("Selected profile: a_agent", output)
         self.token_request.assert_not_called()
@@ -444,13 +574,15 @@ class SuiteCommandTests(unittest.TestCase):
         self.assertEqual(settings["connections_file_path"], str(connections))
         self.assertEqual(settings["user"], IDENTITIES["a_agent"])
         self.assertEqual(settings["role"], PROFILE["role"])
-        self.assertEqual(settings["session_parameters"]["QUERY_TAG"], "ACD5:123:1:baseline:a_agent")
+        self.assertEqual(
+            settings["session_parameters"]["QUERY_TAG"], "ACD5:123:1:baseline:a_agent"
+        )
         self.assertIs(settings["session_parameters"]["USE_CACHED_RESULT"], False)
 
     def test_named_connection_and_tag_errors_prevent_any_login(self):
         connections = self.directory / "connections.toml"
         options = ("--profile", "a_service", "--connections", str(connections))
-        connections.write_text('[a_agent]\n', encoding="utf-8")
+        connections.write_text("[a_agent]\n", encoding="utf-8")
         self.assertEqual(self.invoke(*options)[0], 2)
         connections.write_text('[a_service]\nrole = "WRONG_ROLE"\n', encoding="utf-8")
         self.assertEqual(self.invoke(*options)[0], 2)
@@ -473,6 +605,7 @@ class SuiteCommandTests(unittest.TestCase):
             suite.pop("controlled_regression")
             suite["required_profiles"] = list(IDENTITIES)
             suite["tests"].pop()
+
         self.edit_suite(omit_required)
         self.assertEqual(self.invoke()[0], 2)
         self.connect.assert_not_called()
