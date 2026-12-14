@@ -1,4 +1,4 @@
-"""Review the repository's synthetic AccessDiff V1 reports in Streamlit."""
+"""Review the repository's synthetic AccessDiff reports in Streamlit."""
 
 from collections import Counter
 from pathlib import Path
@@ -9,18 +9,23 @@ from accessdiff.compare import (
     RUN_ERRORS,
     CaseOutcome,
     Change,
-    ReportV1,
+    ComparisonReport,
     TestComparison,
     compare_runs,
-    read_report_v1,
+    read_report,
 )
 
-EXAMPLES = {
+SCENARIOS = {
     "pass": "Reference",
     "fail": "Row access regression",
     "incomplete": "Missing profiles",
     "error": "Query error",
     "incomparable": "Different data revision",
+}
+EXAMPLES = {
+    **{f"v2/{key}": f"{label} (V2)" for key, label in SCENARIOS.items()},
+    "v2/mask-loss": "Masking regression (V2)",
+    **{key: f"{label} (V1)" for key, label in SCENARIOS.items()},
 }
 STATUS_COLORS = {
     "PASS": "green",
@@ -46,10 +51,11 @@ REPORT_DIR = Path(__file__).resolve().parents[1] / "reports"
 STYLE = Path(__file__).with_name("style.css")
 
 
-def show_attempt(report: ReportV1) -> None:
+def show_attempt(report: ComparisonReport) -> None:
     st.badge(report.status, color=STATUS_COLORS[report.status])
     st.text(f"{report.run_id} · attempt {report.attempt}")
-    st.caption("Attempt time: Unknown (V1)")
+    started_at = report.started_at or f"Unknown (V{report.schema_version})"
+    st.caption(f"Attempt time: {started_at}")
     st.caption(f"Policy: {report.policy_revision or 'Unknown'}")
     if report.missing_profiles:
         st.warning(
@@ -97,12 +103,12 @@ def main() -> None:
     st.html(STYLE)
     st.title("AccessDiff")
     st.markdown("Compare Snowflake access test runs before changing a policy.")
-    st.caption("Offline demo · Synthetic V1 reports")
+    st.caption("Offline demo · Synthetic reports")
     try:
-        reports = {key: read_report_v1(REPORT_DIR / f"{key}.json") for key in EXAMPLES}
+        reports = {key: read_report(REPORT_DIR / f"{key}.json") for key in EXAMPLES}
     except (OSError, ValueError):
         st.error(
-            "Could not load the bundled V1 reports. Check the example files and try again."
+            "Could not load the bundled reports. Check the example files and try again."
         )
         st.stop()
 

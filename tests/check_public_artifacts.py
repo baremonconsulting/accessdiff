@@ -100,6 +100,8 @@ def check_distributions(directory: Path) -> tuple[Path, Path, str]:
             "examples/results/sql/60-results-v2.sql",
             "examples/reports/contract.py",
             "examples/reports/README.md",
+            "tests/test_compare.py",
+            "tests/test_diff_command.py",
             "tests/test_report_pipeline.py",
             *(
                 path.relative_to(ROOT).as_posix()
@@ -186,7 +188,11 @@ def check_installed_cli(artifact: Path, wheelhouse: Path, version: str) -> None:
                     "-p",
                     pattern,
                 ]
-                for pattern in ("test_suite_command.py", "test_report_pipeline.py")
+                for pattern in (
+                    "test_suite_command.py",
+                    "test_report_pipeline.py",
+                    "test_diff_command.py",
+                )
             ),
         ):
             subprocess.run(command, cwd=env, env=process_env, check=True)

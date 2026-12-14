@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compare V1 and V2 reports with `accessdiff diff` in text or JSON. The offline
+  Streamlit demo uses the same comparison and shows the V2 attempt time.
 - Write V2 run reports with UTC attempt timestamps and verified runtime versions
   using `--report-version 2`. Import them through a versioned Snowflake
   procedure and read timed and historical attempts from `RESULTS_V2`.

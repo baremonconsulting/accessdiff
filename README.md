@@ -29,7 +29,8 @@ accessdiff check-profiles examples/profiles.toml
 ## Run and inspect tests
 
 - [AccessDiff CLI and Python guide](docs/snowflake-testing.md) covers offline
-  suite validation, private connection profiles and execution in Snowflake.
+  suite validation, execution in Snowflake and local comparison of V1 and V2
+  reports with `accessdiff diff`.
 - The [manual reference fixture](examples/reference/README.md) exercises
   row loss. The [automated synthetic lab](examples/lab/README.md) exercises
   both row loss and a masking regression.
