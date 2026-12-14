@@ -289,11 +289,12 @@ class LabLifecycleTests(unittest.TestCase):
                     stored = root / f"lab-stored-{name}-1"
                     stored.mkdir()
                     run.persist(phase, self.config, directory, stored / "stored.json")
-                    report, _, qualified, _ = run.checked_report(phase, directory)
+                    archived = run.checked_report(phase, directory)
+                    report = archived.report
                     self.assertEqual(
                         report["status"], "FAIL" if name.endswith("-loss") else "PASS"
                     )
-                    self.assertTrue(qualified)
+                    self.assertTrue(archived.qualified)
                     self.assertEqual(report["schema_version"], 2)
                     validator.validate(report)
                     sanitized = json.dumps(report)
@@ -305,8 +306,21 @@ class LabLifecycleTests(unittest.TestCase):
                         self.assertNotIn(value, sanitized)
                 proof = root / "readback.json"
                 run.readback(self.invocation, self.config, root, proof)
+                missing = connection.execute(
+                    "SELECT RUN_STATUS, MISSING_PROFILE_COUNT, PROFILE, TEST_STATUS "
+                    "FROM RESULTS_V2 WHERE RUN_ID = ? AND ATTEMPT = 1 ORDER BY PROFILE",
+                    ("lab-123-baseline-missing-profile",),
+                ).fetchall()
+                self.assertEqual(
+                    missing,
+                    [
+                        ("INCOMPLETE", 1, "a_agent", "NOT_RUN"),
+                        ("INCOMPLETE", 1, "a_service", "PASS"),
+                        ("INCOMPLETE", 1, "b_service", "PASS"),
+                    ],
+                )
             self.assertEqual(identities, ["results_writer"] * 5 + ["results_viewer"])
-            self.assertEqual(importer.calls, 17)
+            self.assertEqual(importer.calls, 18)
             self.assertEqual(
                 [call.kwargs["writer"] for call in permissions.call_args_list],
                 [True, False],
@@ -323,9 +337,9 @@ class LabLifecycleTests(unittest.TestCase):
             phase, directory = self.phase_evidence(
                 "row-loss", Path(work), wrong_rows=True
             )
-            report, _, qualified, _ = run.checked_report(phase, directory)
-            self.assertEqual(report["status"], "FAIL")
-            self.assertFalse(qualified)
+            archived = run.checked_report(phase, directory)
+            self.assertEqual(archived.report["status"], "FAIL")
+            self.assertFalse(archived.qualified)
 
     def test_wrong_predecessor_cannot_change_policy(self):
         cursor = Mock()

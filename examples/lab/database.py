@@ -1,6 +1,5 @@
 """Manage only marked objects inside the disposable Snowflake lab."""
 
-import json
 import re
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
@@ -9,6 +8,7 @@ from pathlib import Path
 
 from accessdiff.profiles import CONNECTION_FIELDS
 from accessdiff.report import valid_timestamp
+from accessdiff.report_storage import IMPORT_PROCEDURES
 from accessdiff.session import github_id_token, verify_context
 
 from examples.lab.config import (
@@ -30,9 +30,9 @@ MASK_LOSS = "unmask-a-002-v1"
 ROWS = "TEAM_VISIBILITY"
 MASK = "CONTACT_VISIBILITY"
 FIXTURE_TABLE = "TICKETS"
-IMPORT = "INGEST_RUN_REPORT_V1"
+IMPORT = IMPORT_PROCEDURES[1]
 RESULTS = "RESULTS_V1"
-IMPORT_V2 = "INGEST_RUN_REPORT_V2"
+IMPORT_V2 = IMPORT_PROCEDURES[2]
 RESULTS_V2 = "RESULTS_V2"
 UTC_FORMAT = 'YYYY-MM-DD"T"HH24:MI:SS.FF6"Z"'
 PHASES = ("baseline", "row-loss", "row-restored", "mask-loss", "restored")
@@ -662,16 +662,3 @@ def verify_result_permissions(cursor, config, *, writer):
         denied(cursor, f"SELECT 1 FROM {scope}.{RESULTS_V2} WHERE 1=0", Error)
     else:
         denied(cursor, f"CALL {scope}.{IMPORT_V2}(?)", Error, ("{}",))
-
-
-def import_report(cursor, config, report, *, version):
-    payload = json.dumps(report, ensure_ascii=True, separators=(",", ":"))
-    procedure = IMPORT_V2 if version == 2 else IMPORT
-    return cursor.execute(
-        f"CALL {config.scope('results')}.{procedure}(?)", (payload,)
-    ).fetchone()
-
-
-def store_report(cursor, config, report):
-    response = import_report(cursor, config, report, version=report["schema_version"])
-    require(response == ("ACCEPTED",), "Result store rejected the report")

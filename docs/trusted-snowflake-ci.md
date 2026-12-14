@@ -76,18 +76,44 @@ so those reports are treated as missing from the new attempt.
 
 Each profile writes a [versioned report](run-report-v1.md) and a process
 exit status. Collection, archival and assembly continue after an individual
-test failure. Assembly compares the revision, attempt and manifest across
-all required profiles. The final JSON artifact and the Actions summary show
-available tests, diagnostics and missing profile reports. Withholding a
-report leaves the run incomplete even when all other profiles pass.
+test failure. Both trusted workflows use `accessdiff.report_assembly` to
+check run identity, revision, attempt, manifest and verified profile context.
+The final JSON artifact and the Actions summary show available tests,
+diagnostics and missing profile reports. A missing profile retains its planned
+tests as `NOT_RUN` and sets the assembled run to `INCOMPLETE`.
 
 The final job saves the assembled report even when its outcome is `FAIL`,
-`ERROR` or `INCOMPLETE`. The workflow fails for those outcomes, with the
-specific status in the summary. If submission itself fails, use the
-archived JSON to recover the result. A reader can use the run ID and attempt
-to confirm status and coverage in `RESULTS_V1`. The test jobs do not alter
-the fixture. Use restricted Snowflake query history for query IDs.
+`ERROR` or `INCOMPLETE`. It checks the SHA-256 of the bytes it validates
+against the archived assembly hash before opening a writer session.
+`accessdiff.report_storage` binds the sanitized report to the matching
+import procedure. The workflow fails for unsuccessful outcomes, with the
+specific status in the summary. If submission itself fails, use the archived
+JSON to recover the result. A reader can use the run ID and attempt to confirm
+status and coverage in `RESULTS_V1`. The test jobs do not alter the fixture.
+Use restricted Snowflake query history for query IDs.
 
 GitHub logs, summaries and artifacts contain synthetic identifiers, fixed
 diagnostics and revisions. Connection profiles, SQL exceptions, raw rows
 and query IDs stay in restricted evidence.
+
+## Reproduce from a clean checkout
+
+Check out the revision under review and install the package with the locked
+test dependencies in a fresh environment. The commands below run offline
+against synthetic inputs and the import handler and view harness.
+
+```bash
+python3.12 -m venv .venv-reproduction
+. .venv-reproduction/bin/activate
+python -m pip install --only-binary=:all: --require-hashes \
+  -r tests/requirements-reference.txt -r tests/requirements-quality.txt
+python -m pip install --no-build-isolation --no-deps .
+python -m unittest discover -s tests -p test_report_pipeline.py -v
+python -m unittest discover -s tests -p test_reference_ci.py -v
+python -m unittest discover -s tests -p test_lab_lifecycle.py -v
+```
+
+The tests cover complete and missing-profile assembly, report identity and
+integrity checks, and readback after import. For live reproduction, follow the
+[automated lab procedure](../examples/lab/README.md) on the same approved
+revision and retain its archived reports, writer receipts and viewer result.

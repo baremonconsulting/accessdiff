@@ -25,7 +25,7 @@ import importlib.resources
 import importlib.util
 import sys
 
-from accessdiff import evaluation, profiles, runner, session, suite
+from accessdiff import evaluation, profiles, report_assembly, report_storage, runner, session, suite
 
 assert "accessdiff.cli" not in sys.modules
 assert "examples.pilot" not in sys.modules
@@ -94,11 +94,13 @@ def check_distributions(directory: Path) -> tuple[Path, Path, str]:
         for name in (
             "docs/run-report-v1.schema.json",
             "docs/run-report-v2.schema.json",
+            "docs/trusted-snowflake-ci.md",
             "examples/results/report_v2.py",
             "examples/results/sql/50-ingest-report-v2.sql",
             "examples/results/sql/60-results-v2.sql",
             "examples/reports/contract.py",
             "examples/reports/README.md",
+            "tests/test_report_pipeline.py",
             *(
                 path.relative_to(ROOT).as_posix()
                 for path in sorted(REPORT_EXAMPLES.rglob("*.json"))
@@ -173,16 +175,19 @@ def check_installed_cli(artifact: Path, wheelhouse: Path, version: str) -> None:
             [python, "-m", "accessdiff", *validate],
             [cli, "test", "--help"],
             [python, "-c", INSTALLED_IMPORT_CHECK],
-            [
-                python,
-                "-m",
-                "unittest",
-                "discover",
-                "-s",
-                ROOT / "tests",
-                "-p",
-                "test_suite_command.py",
-            ],
+            *(
+                [
+                    python,
+                    "-m",
+                    "unittest",
+                    "discover",
+                    "-s",
+                    ROOT / "tests",
+                    "-p",
+                    pattern,
+                ]
+                for pattern in ("test_suite_command.py", "test_report_pipeline.py")
+            ),
         ):
             subprocess.run(command, cwd=env, env=process_env, check=True)
         for command in ([cli, "--version"], [python, "-m", "accessdiff", "--version"]):

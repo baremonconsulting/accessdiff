@@ -94,6 +94,17 @@ The baseline writer also submits the [shared report examples](../reports/README.
 to both importer versions. The viewer verifies accepted results and the absence
 of result rows for each rejected report in both safe views. The readback job log
 records the accepted and rejected case counts.
+
+Baseline assembly also uses the same verified profile artifacts to produce a
+separate `missing-profile.json`, omitting the `a_agent` shard. It uses a distinct
+run ID ending in `-missing-profile`. Compare that report with the baseline
+`qualification.json` and `stored.json` using `missing_profile_sha256`. The
+viewer checks both result views for the report's run ID and attempt, including
+`INCOMPLETE` for the run, `NOT_RUN` for `a_agent`, and `PASS` for the other
+profiles. The viewer log records the verified digest. See the
+[clean-checkout reproduction](../../docs/trusted-snowflake-ci.md#reproduce-from-a-clean-checkout)
+for the offline checks.
+
 Policy receipts, profile proofs, reports,
 writer receipts and readback are available as workflow artifacts. Runtime
 versions and query tags allow correlation with restricted Snowflake history.

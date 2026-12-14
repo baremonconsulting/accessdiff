@@ -156,7 +156,10 @@ class TrustedWorkflowTests(unittest.TestCase):
         ):
             self.assertEqual(ci_run.persist(INVOCATION, self.report), 1)
         binding = cursor.execute.call_args.args[1]
-        self.assertEqual(cursor.execute.call_args.args[0], ci_run.IMPORT_SQL)
+        self.assertEqual(
+            cursor.execute.call_args.args[0],
+            "CALL ACCESSDIFF_ACD7.REPORTING.INGEST_RUN_REPORT_V1(?)",
+        )
         self.assertEqual(json.loads(binding[0]), report)
         self.assertEqual(
             snowflake.connector.connect.call_args.kwargs["role"],
@@ -380,6 +383,7 @@ class TrustedWorkflowTests(unittest.TestCase):
             "GITHUB_RUN_ATTEMPT": "2",
             "GITHUB_SHA": INVOCATION.revision,
             "ACCESSDIFF_REFERENCE_PHASE": "baseline",
+            "ACCESSDIFF_PROFILE_TOML": profile_toml(ci_run.WRITER_PROFILE, self.writer),
         }
         self.reports.mkdir()
         output = self.directory / "outputs"
@@ -402,17 +406,36 @@ class TrustedWorkflowTests(unittest.TestCase):
         digest = output.read_text().strip().removeprefix("report_sha256=")
         self.assertIn("— PASS", summary.read_text())
         self.assertEqual(digest, ci_run.report_digest(self.report))
+
+        connection = Mock()
+        cursor = connection.cursor.return_value
+        cursor.execute.return_value.fetchone.return_value = ("ACCEPTED",)
+        connect = Mock(return_value=connection)
+        snowflake = SimpleNamespace(connector=SimpleNamespace(connect=connect))
+        original = self.report.read_bytes()
         with (
             patch.dict(os.environ, env),
-            patch.object(ci_run, "persist", return_value=0) as writer,
+            patch.dict(
+                "sys.modules",
+                {"snowflake": snowflake, "snowflake.connector": snowflake.connector},
+            ),
+            patch.object(ci_run, "github_id_token", return_value="token") as oidc,
+            patch.object(ci_run, "verify_context", return_value="10.44.101"),
+            patch.object(ci_run, "version", return_value="5.3.0"),
+            redirect_stdout(io.StringIO()),
             redirect_stderr(io.StringIO()),
         ):
             args = ["persist", str(self.report), "--sha256", digest]
-            self.assertEqual(ci_run.main(args), 0)
-            writer.assert_called_once_with(INVOCATION, self.report)
-            self.report.write_text('{"substituted": true}')
+            self.report.write_text(json.dumps(json.loads(original)), encoding="utf-8")
             self.assertEqual(ci_run.main(args), 2)
-            writer.assert_called_once()
+            oidc.assert_not_called()
+            connect.assert_not_called()
+            self.report.write_bytes(original)
+            self.assertEqual(ci_run.main(args), 0)
+            connect.assert_called_once()
+            self.assertEqual(
+                json.loads(cursor.execute.call_args.args[1][0]), json.loads(original)
+            )
 
     def test_writer_oidc_subject_uses_immutable_repository_ids(self):
         workflow = ROOT / ".github/workflows/acd8-trusted-ci.yml"
