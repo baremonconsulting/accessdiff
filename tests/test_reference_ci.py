@@ -226,7 +226,9 @@ class TrustedWorkflowTests(unittest.TestCase):
                 os.environ,
                 {"ACCESSDIFF_PROFILE_TOML": profile_toml("a_service", reader)},
             ),
-            patch("accessdiff.suite.connect_profile", return_value=connection) as login,
+            patch(
+                "accessdiff.runner.connect_profile", return_value=connection
+            ) as login,
             redirect_stderr(io.StringIO()),
             redirect_stdout(io.StringIO()),
         ):

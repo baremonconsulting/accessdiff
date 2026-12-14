@@ -2,17 +2,19 @@ import unittest
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
-from accessdiff.pilot import (
+from accessdiff.session import (
     CONTEXT_SQL,
+    ContextError,
+    github_id_token,
+    secondary_roles_disabled,
+)
+from examples.pilot import (
     MASKED_VALUE,
     REFERENCE_VALUE,
     TICKET_ID,
     TICKET_SQL,
-    ContextError,
     TicketMismatch,
-    github_id_token,
     select_profile,
-    secondary_roles_disabled,
     verify_session,
 )
 
@@ -71,7 +73,7 @@ class PilotChecks(unittest.TestCase):
         }
         with (
             patch.dict("os.environ", supplied, clear=True),
-            patch("accessdiff.pilot.HTTPSConnection") as https,
+            patch("accessdiff.session.HTTPSConnection") as https,
         ):
             connection = https.return_value
             response = connection.getresponse.return_value.__enter__.return_value
@@ -105,7 +107,7 @@ class PilotChecks(unittest.TestCase):
         }
         with (
             patch.dict("os.environ", supplied, clear=True),
-            patch("accessdiff.pilot.HTTPSConnection") as https,
+            patch("accessdiff.session.HTTPSConnection") as https,
         ):
             with self.assertRaises(ContextError):
                 github_id_token(PROFILE["account"])

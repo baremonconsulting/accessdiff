@@ -22,14 +22,14 @@ cd accessdiff
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install .
+python -m accessdiff --version
 accessdiff check-profiles examples/profiles.toml
 ```
 
 ## Run and inspect tests
 
-- [AccessDiff CLI guide](docs/snowflake-testing.md) covers private connection
-  profiles, versioned suites, and the difference between a measured regression
-  and an execution error.
+- [AccessDiff CLI and Python guide](docs/snowflake-testing.md) covers offline
+  suite validation, private connection profiles and execution in Snowflake.
 - The [manual reference fixture](examples/reference/README.md) exercises
   row loss. The [automated synthetic lab](examples/lab/README.md) exercises
   both row loss and a masking regression.
@@ -41,8 +41,9 @@ accessdiff check-profiles examples/profiles.toml
 
 ## Project status
 
-The source is at `0.1.0.dev0`. The package installs the CLI. Keep the
-checkout for the example suites, reports and Streamlit demo. The
+The source is at `0.1.0.dev0`. The package includes the CLI and typed Python
+modules. Install `.[snowflake]` from the checkout to run suites in Snowflake.
+Keep the checkout for the example suites, reports and Streamlit demo. The
 [roadmap](docs/roadmap.md) tracks the first release and
 [the changelog](CHANGELOG.md) covers changes on the development branch.
 

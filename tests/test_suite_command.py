@@ -15,7 +15,7 @@ from unittest.mock import Mock, patch
 import yaml
 
 from accessdiff.cli import main
-from accessdiff.pilot import CONTEXT_SQL
+from accessdiff.session import CONTEXT_SQL
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 REFERENCE = EXAMPLES / "reference"
@@ -138,7 +138,7 @@ class SuiteCommandTests(unittest.TestCase):
                 sys.modules, {"snowflake": snowflake, "snowflake.connector": connector}
             ),
             patch(
-                "accessdiff.pilot.github_id_token", return_value="PRIVATE_ID_TOKEN"
+                "accessdiff.session.github_id_token", return_value="PRIVATE_ID_TOKEN"
             ) as token_request,
             redirect_stdout(stdout),
             redirect_stderr(stderr),
@@ -202,6 +202,36 @@ class SuiteCommandTests(unittest.TestCase):
             self.assertNotIn(value, content)
         self.assertNotIn("PRIVATE_", output)
         return code, json.loads(content)
+
+    def test_validate_checks_run_configuration_without_connecting(self):
+        connections = self.directory / "connections.toml"
+        connections.write_text('[a_agent]\nuser = "EXAMPLE_AGENT"\n', encoding="utf-8")
+        command = [
+            "validate",
+            str(self.suite),
+            "--profiles",
+            str(self.profiles),
+            "--profile",
+            "a_agent",
+            "--connections",
+            str(connections),
+        ]
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with (
+            patch("accessdiff.runner.connect_profile") as connect,
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            self.assertEqual(main(command), 0)
+            connections.write_text(
+                '[a_agent]\nuser = "EXAMPLE_OTHER"\n', encoding="utf-8"
+            )
+            self.assertEqual(main(command), 2)
+        connect.assert_not_called()
+        self.assertEqual(
+            stdout.getvalue(), "Suite configuration validated (tests=1, profiles=1).\n"
+        )
+        self.assertIn("named Snowflake connection fields must match", stderr.getvalue())
 
     def test_reference_report_outcomes(self):
         for name, code, outcome, statuses in (

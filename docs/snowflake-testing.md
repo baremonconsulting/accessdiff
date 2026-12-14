@@ -1,11 +1,11 @@
 # Test a Snowflake access suite
 
-Install the CLI with the live-test dependencies from the repository root.
 Use the isolated [manual reference fixture](../examples/reference/README.md)
-for this example.
+for this example. Install from the repository root. Add the `snowflake`
+extra to run tests in Snowflake.
 
 ```bash
-python -m pip install '.[test]'
+python -m pip install '.[snowflake]'
 ```
 
 Keep `profiles.toml`, `connections.toml`, private keys and generated reports
@@ -17,12 +17,24 @@ user, role, warehouse, database, schema and user type for each session.
 
 For local key-pair authentication, give each connection its own named section
 in `connections.toml`, with the same alias as the corresponding profile.
-After provisioning the fixture and the three connections, run the suite from
-the repository root.
+Check the suite and its run configuration locally before connecting. The
+`validate` command reads the suite, its referenced SQL and the selected
+profiles. When supplied, it checks that the named connections match those
+profiles. It returns 0 for valid configuration and 2 for an error. You can
+run it with the base installation, `python -m pip install .`.
 
 ```bash
 private_dir="$HOME/.config/accessdiff"
-accessdiff check-profiles "$private_dir/profiles.toml"
+accessdiff validate examples/reference/expectations-v1.yaml \
+  --profiles "$private_dir/profiles.toml" \
+  --connections "$private_dir/connections.toml"
+```
+
+After provisioning the fixture and the connections, run the suite from the
+repository root.
+
+```bash
+private_dir="$HOME/.config/accessdiff"
 accessdiff test examples/reference/expectations-v1.yaml \
   --profiles "$private_dir/profiles.toml" \
   --connections "$private_dir/connections.toml" \
@@ -67,3 +79,30 @@ report marks the full suite `INCOMPLETE`. Use the
 [report contract](run-report-v1.md) to interpret coverage and assemble
 independently scheduled jobs. Optionally add a `--query-tag` for private
 Snowflake evidence. Query IDs belong in restricted storage.
+
+## Use the Python API
+
+Load a suite and validate its run settings in Python without establishing a
+Snowflake connection.
+
+```python
+from pathlib import Path
+
+from accessdiff.runner import RunPlan, validate_run
+from accessdiff.suite import Suite, load_suite
+
+private_dir = Path.home() / ".config/accessdiff"
+suite: Suite = load_suite(Path("examples/reference/expectations-v1.yaml"))
+plan: RunPlan = validate_run(
+    suite,
+    private_dir / "profiles.toml",
+    connections_file=private_dir / "connections.toml",
+)
+```
+
+`accessdiff.profiles` also provides `Profile` and `load_profiles`.
+`accessdiff.session.verify_context(cursor, profile)` disables secondary
+roles, checks the session against its profile and returns the server version.
+Run the test query on the verified cursor.
+`accessdiff.evaluation.deviation(rows, case.contacts)` compares its rows
+with the case's exact expectations and returns a diagnostic code or `None`.

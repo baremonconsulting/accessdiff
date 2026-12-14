@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import subprocess
+import sys
 import tarfile
 import tomllib
 import venv
@@ -13,9 +14,24 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from jsonschema import Draft202012Validator
+from packaging.requirements import Requirement
 from referencing import Registry
 
 ROOT = Path(__file__).resolve().parents[1]
+
+INSTALLED_IMPORT_CHECK = """
+import importlib.resources
+import importlib.util
+import sys
+
+from accessdiff import evaluation, profiles, runner, session, suite
+
+assert "accessdiff.cli" not in sys.modules
+assert "examples.pilot" not in sys.modules
+assert importlib.util.find_spec("accessdiff.pilot") is None
+assert importlib.util.find_spec("snowflake") is None
+assert importlib.resources.files("accessdiff").joinpath("py.typed").is_file()
+"""
 
 
 def check_metadata(body: bytes, license_body: bytes, project: dict) -> None:
@@ -35,9 +51,22 @@ def check_metadata(body: bytes, license_body: bytes, project: dict) -> None:
         raise ValueError("Distribution metadata does not declare LICENSE")
     if license_body != (ROOT / "LICENSE").read_bytes():
         raise ValueError("Distribution license differs from the repository license")
+    extras = project["optional-dependencies"]
+    expected_requirements = {
+        Requirement(requirement) for requirement in project["dependencies"]
+    } | {
+        Requirement(f'{requirement}; extra == "{extra}"')
+        for extra, requirements in extras.items()
+        for requirement in requirements
+    }
+    if expected_requirements != {
+        Requirement(requirement)
+        for requirement in metadata.get_all("Requires-Dist", [])
+    } or extras.keys() != set(metadata.get_all("Provides-Extra", [])):
+        raise ValueError("Distribution dependencies differ from pyproject.toml")
 
 
-def check_distributions(directory: Path) -> Path:
+def check_distributions(directory: Path) -> tuple[Path, Path, str]:
     wheels = list(directory.glob("*.whl"))
     sdists = list(directory.glob("*.tar.gz"))
     if len(wheels) != 1 or len(sdists) != 1:
@@ -55,38 +84,120 @@ def check_distributions(directory: Path) -> Path:
         ]
         license_path = metadata_path.removesuffix("METADATA") + "licenses/LICENSE"
         check_metadata(archive.read(metadata_path), archive.read(license_path), project)
+        archive.getinfo("accessdiff/py.typed")
 
     with tarfile.open(sdist) as archive:
         directory_name = sdist.name.removesuffix(".tar.gz")
+        archive.getmember(f"{directory_name}/src/accessdiff/py.typed")
+        archive.getmember(f"{directory_name}/examples/pilot.py")
         with (
             archive.extractfile(f"{directory_name}/PKG-INFO") as metadata,
             archive.extractfile(f"{directory_name}/LICENSE") as license_file,
         ):
             check_metadata(metadata.read(), license_file.read(), project)
 
-    print(f"Verified metadata and license in {wheel.name} and {sdist.name}")
-    return wheel
+    print(f"Verified metadata, license and types in {wheel.name} and {sdist.name}")
+    return wheel, sdist, project["version"]
 
 
-def check_installed_cli(wheel: Path) -> None:
-    with TemporaryDirectory(prefix="accessdiff-wheel-") as directory:
+def write_reference_profiles(path: Path) -> None:
+    example = tomllib.loads(
+        (ROOT / "examples/profiles.toml").read_text(encoding="utf-8")
+    )
+    service = example["profiles"]["service"]
+    profiles = {
+        "a_service": service,
+        "a_agent": example["profiles"]["service_agent"],
+        "b_service": {**service, "user": "EXAMPLE_OTHER_SERVICE"},
+    }
+    sections = [
+        f"[profiles.{name}]\n"
+        + "\n".join(f"{key} = {json.dumps(value)}" for key, value in profile.items())
+        for name, profile in profiles.items()
+    ]
+    path.write_text("\n\n".join(sections), encoding="utf-8")
+
+
+def check_installed_cli(artifact: Path, wheelhouse: Path, version: str) -> None:
+    with TemporaryDirectory(prefix="accessdiff-install-") as directory:
         env = Path(directory)
+        process_env = os.environ.copy()
+        process_env.pop("PYTHONPATH", None)
+        process_env.pop("PYTHONHOME", None)
         venv.EnvBuilder(with_pip=True).create(env)
         scripts = env / ("Scripts" if os.name == "nt" else "bin")
         suffix = ".exe" if os.name == "nt" else ""
         python = scripts / f"python{suffix}"
         cli = scripts / f"accessdiff{suffix}"
-        subprocess.run(
-            [python, "-m", "pip", "install", "--no-index", "--no-deps", wheel],
-            cwd=env,
-            check=True,
-        )
-        subprocess.run([python, "-m", "pip", "check"], cwd=env, check=True)
-        subprocess.run(
+        profiles_path = env / "reference-profiles.toml"
+        write_reference_profiles(profiles_path)
+        validate = [
+            "validate",
+            ROOT / "examples/reference/expectations-v1.yaml",
+            "--profiles",
+            profiles_path,
+        ]
+        for command in (
+            [
+                python,
+                "-m",
+                "pip",
+                "install",
+                "--no-index",
+                "--find-links",
+                wheelhouse,
+                artifact,
+            ],
+            [python, "-m", "pip", "check"],
             [cli, "check-profiles", ROOT / "examples/profiles.toml"],
-            cwd=env,
+            [cli, *validate],
+            [python, "-m", "accessdiff", *validate],
+            [cli, "test", "--help"],
+            [python, "-c", INSTALLED_IMPORT_CHECK],
+            [
+                python,
+                "-m",
+                "unittest",
+                "discover",
+                "-s",
+                ROOT / "tests",
+                "-p",
+                "test_suite_command.py",
+            ],
+        ):
+            subprocess.run(command, cwd=env, env=process_env, check=True)
+        for command in ([cli, "--version"], [python, "-m", "accessdiff", "--version"]):
+            output = subprocess.check_output(
+                command, cwd=env, env=process_env, text=True
+            )
+            if output.strip() != f"accessdiff {version}":
+                raise ValueError(f"{artifact.name} CLI version differs from metadata")
+    print(f"Verified fresh installation of {artifact.name}")
+
+
+def check_installations(wheel: Path, sdist: Path, version: str) -> None:
+    with TemporaryDirectory(prefix="accessdiff-dependencies-") as directory:
+        wheelhouse = Path(directory)
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "download",
+                "--only-binary=:all:",
+                "--require-hashes",
+                "--dest",
+                wheelhouse,
+                "-r",
+                "tests/requirements-reference.txt",
+                "-r",
+                "tests/requirements-quality.txt",
+            ],
+            cwd=ROOT,
             check=True,
         )
+        for artifact in (wheel, sdist):
+            check_installed_cli(artifact, wheelhouse, version)
 
 
 def check_report_examples() -> None:
@@ -113,4 +224,4 @@ if __name__ == "__main__":
     parser.add_argument("dist_dir", type=Path)
     args = parser.parse_args()
     check_report_examples()
-    check_installed_cli(check_distributions(args.dist_dir.resolve()))
+    check_installations(*check_distributions(args.dist_dir.resolve()))

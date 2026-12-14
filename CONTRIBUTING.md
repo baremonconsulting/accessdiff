@@ -26,10 +26,11 @@ python tests/check_public_artifacts.py "$dist_dir"
 ```
 
 The coverage gate includes branches and starts at 85.80%, based on 85.81%
-measured on both Python versions. The distribution check verifies the wheel
-and source archive, installs the wheel in a fresh environment, and validates
-the bundled reports against the V1 schema. Use the command in the quality
-requirements file to regenerate its lock when changing tooling dependencies.
+measured on both Python versions. The distribution check installs the wheel
+and source archive in separate fresh environments, exercises the CLI with
+synthetic sessions, and verifies the bundled reports against the V1 schema.
+Use the command in the quality requirements file to regenerate its lock
+when changing tooling dependencies.
 
 For changes to the report comparison or demo, follow the
 [offline Streamlit instructions](examples/streamlit/README.md). Live

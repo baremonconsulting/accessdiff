@@ -12,9 +12,9 @@ from pathlib import Path
 
 import yaml
 
-from accessdiff.cli import validate_profiles
-from accessdiff.pilot import CONTEXT_SQL as CONTEXT_SQL
-from accessdiff.pilot import ContextError, github_id_token, verify_context
+from accessdiff.profiles import ACCOUNT, Profile, validate_profiles
+from accessdiff.session import CONTEXT_SQL as CONTEXT_SQL
+from accessdiff.session import ContextError, github_id_token, verify_context
 
 FIXTURE = Path(__file__).resolve().parent
 SCOPE = {
@@ -97,7 +97,7 @@ def load_suite(path: Path) -> dict:
     return {"revisions": revisions, "regression": regression, "tests": tests}
 
 
-def select_profile(document: str, name: str) -> dict[str, str]:
+def select_profile(document: str, name: str) -> Profile:
     profiles = validate_profiles(tomllib.loads(document))
     if name not in IDENTITIES or profiles.keys() != {name}:
         raise ContextError("expected exactly the selected CI profile")
@@ -107,14 +107,14 @@ def select_profile(document: str, name: str) -> dict[str, str]:
         raise ContextError("the profile identity differs from the fixture")
     if any(profile[key] != expected for key, expected in SCOPE.items()):
         raise ContextError("the profile is outside the reference fixture")
-    if not re.fullmatch(r"[A-Z0-9_]+-[A-Z0-9_]+", profile["account"]):
+    if not ACCOUNT.fullmatch(profile["account"]):
         raise ContextError(
             "the profile requires an uppercase organization-account identifier"
         )
     return profile
 
 
-def observe(cursor, profile: dict[str, str], query: str) -> tuple[str, list]:
+def observe(cursor, profile: Profile, query: str) -> tuple[str, list]:
     version = verify_context(cursor, profile)
     return version, cursor.execute(query).fetchall()
 

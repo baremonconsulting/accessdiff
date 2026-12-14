@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Validate suites and profiles offline with `accessdiff validate`. Use
+  `--version` with either `accessdiff` or `python -m accessdiff`.
+- Use typed Python functions for profiles, verified sessions and result
+  comparison. Install the `snowflake` extra for the Snowflake connector.
+  The single-ticket Snowflake pilot is in [the examples](examples/pilot.py).
 - Validate Snowflake service and service-agent sessions and compare visible rows
   and masked values with versioned expectations.
 - Write and compare V1 run reports, inspect synthetic examples in the offline

@@ -1,35 +1,18 @@
-"""Run a versioned suite against verified Snowflake sessions."""
+"""Load the versioned suite and its expected results."""
 
-import logging
 import re
-import sys
-import tomllib
-from contextlib import closing
+from collections.abc import Set
 from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
 
-from accessdiff import pilot
-from accessdiff.cli import validate_profiles
-from accessdiff.report import DEVIATION_MESSAGES, LABEL, CaseResult, RunReport, query_id
+from accessdiff.report import LABEL
 
 IDENTIFIER = re.compile(r"[a-z0-9][a-z0-9_-]*")
-ACCOUNT = re.compile(r"[A-Z0-9_]+-[A-Z0-9_]+")
-QUERY_TAG = re.compile(r"[A-Za-z0-9_:.!-]+")
 QUERY_START = re.compile(
     r"(?:\s+|--[^\n]*|/\*.*?\*/)*+(?:SELECT|WITH)\b", re.IGNORECASE | re.DOTALL
 )
-ADMIN_ROLES = {
-    "ACCOUNTADMIN",
-    "GLOBALORGADMIN",
-    "ORGADMIN",
-    "SECURITYADMIN",
-    "SYSADMIN",
-    "USERADMIN",
-}
-MAX_QUERY_TAG_LENGTH = 2000
-CONNECTION_FIELDS = ("account", "user", "role", "warehouse", "database", "schema")
 
 
 class SuiteError(ValueError):
@@ -62,15 +45,15 @@ class Suite:
     revisions: dict[str, str]
 
 
-def matches(pattern, value) -> bool:
+def matches(pattern: re.Pattern[str], value: object) -> bool:
     return isinstance(value, str) and pattern.fullmatch(value) is not None
 
 
-def exact_mapping(value, keys) -> bool:
+def exact_mapping(value: object, keys: Set[str]) -> bool:
     return isinstance(value, dict) and value.keys() == keys
 
 
-def unique_strings(values) -> bool:
+def unique_strings(values: object) -> bool:
     return (
         isinstance(values, list)
         and all(isinstance(value, str) and value.strip() for value in values)
@@ -78,7 +61,7 @@ def unique_strings(values) -> bool:
     )
 
 
-def load_query(root: Path, name, queries: dict[Path, str]) -> str:
+def load_query(root: Path, name: object, queries: dict[Path, str]) -> str:
     if not isinstance(name, str) or not name.strip() or Path(name).is_absolute():
         raise SuiteError("queries must point to relative SQL files")
     path = (root / name).resolve()
@@ -97,6 +80,7 @@ def load_query(root: Path, name, queries: dict[Path, str]) -> str:
 
 
 def load_suite(path: Path) -> Suite:
+    """Load a v1 suite and validate its referenced SQL and expectations."""
     path = path.resolve()
     document = yaml.load(path.read_text(encoding="utf-8-sig"), Loader=SuiteLoader)
     required = {"schema_version", "revisions", "tests"}
@@ -187,199 +171,3 @@ def load_suite(path: Path) -> Suite:
                 "controlled regression metadata differs from suite expectations"
             )
     return Suite(cases, revisions)
-
-
-def load_profiles(path: Path, required: set[str]) -> dict[str, dict[str, str]]:
-    profiles = validate_profiles(tomllib.loads(path.read_text(encoding="utf-8")))
-    if not required <= profiles.keys():
-        raise SuiteError("one or more required profiles are missing")
-    for name in required:
-        if not matches(ACCOUNT, profiles[name]["account"]):
-            raise SuiteError(
-                "profiles need canonical uppercase organization-account identifiers"
-            )
-        if profiles[name]["role"].strip().upper() in ADMIN_ROLES:
-            raise SuiteError("an administrative role cannot be used for a test")
-    return profiles
-
-
-def connect_profile(name, profile, connections_file, tag_prefix):
-    import snowflake.connector
-
-    session = {
-        "STATEMENT_TIMEOUT_IN_SECONDS": 45,
-        "USE_CACHED_RESULT": False,
-        "QUERY_TAG": f"{tag_prefix}:{name}",
-    }
-    settings = {field: profile[field] for field in CONNECTION_FIELDS}
-    if connections_file is None:
-        settings.update(
-            connection_name=None,
-            authenticator="WORKLOAD_IDENTITY",
-            workload_identity_provider="OIDC",
-            token=pilot.github_id_token(profile["account"]),
-        )
-    else:
-        settings.update(
-            connection_name=name, connections_file_path=str(connections_file)
-        )
-
-    return snowflake.connector.connect(
-        **settings,
-        login_timeout=25,
-        connect_timeout=15,
-        request_timeout=40,
-        query_timeout=50,
-        retry_timeout=30,
-        session_parameters=session,
-    )
-
-
-ERROR_MESSAGES = {
-    "CONNECTION_ERROR": "connection",
-    "CONTEXT_ERROR": "session context",
-    "QUERY_ERROR": "query",
-}
-EXIT_CODES = {"PASS": 0, "FAIL": 1, "ERROR": 2}
-
-
-def deviation(rows, contacts) -> str | None:
-    if len(rows) != len(contacts):
-        return "ROW_COUNT_MISMATCH"
-    observed = {}
-    for ticket, contact in rows:
-        if not isinstance(ticket, str) or ticket not in contacts or ticket in observed:
-            return "TICKET_IDS_MISMATCH"
-        observed[ticket] = contact
-    if observed != contacts:
-        return "CONTACT_VALUE_MISMATCH"
-    return None
-
-
-def run_case(
-    case, profile, connections_file, tag_prefix, include_query_ids, *, observe=None
-) -> CaseResult:
-    failure = "CONNECTION_ERROR"
-    agent = None
-    sfqid = None
-    try:
-        with closing(
-            connect_profile(case.profile, profile, connections_file, tag_prefix)
-        ) as connection:
-            failure = "CONTEXT_ERROR"
-            with closing(connection.cursor()) as cursor:
-                server = pilot.verify_context(cursor, profile)
-                agent = profile["user_type"] == "SERVICE_AGENT"
-                failure = "QUERY_ERROR"
-                try:
-                    result = cursor.execute(case.query, num_statements=1)
-                except Exception as error:
-                    if include_query_ids:
-                        # The cursor may still point to the earlier context query.
-                        sfqid = query_id(getattr(error, "sfqid", None))
-                    raise
-                if include_query_ids:
-                    sfqid = query_id(getattr(result, "sfqid", None))
-                if result.description is None or len(result.description) != 2:
-                    raise ValueError("expected a ticket ID and contact result")
-                rows = result.fetchall()
-                difference = deviation(rows, case.contacts)
-                if observe is not None:
-                    observe(rows, server)
-    except KeyboardInterrupt:
-        return CaseResult("ERROR", "INTERRUPTED", agent, sfqid)
-    except Exception:
-        print(f"ERROR {case.id} — {ERROR_MESSAGES[failure]}", file=sys.stderr)
-        return CaseResult("ERROR", failure, agent, sfqid)
-    if difference is not None:
-        print(f"FAIL {case.id} — {DEVIATION_MESSAGES[difference]}")
-        return CaseResult("FAIL", difference, agent, sfqid)
-    print(f"PASS {case.id}")
-    return CaseResult("PASS", agent_activated=agent, query_id=sfqid)
-
-
-def run(
-    suite_path,
-    profiles_path,
-    selected=None,
-    connections_file=None,
-    query_tag=None,
-    *,
-    report: RunReport | None = None,
-) -> int:
-    previous_logging = logging.root.manager.disable
-    logging.disable(logging.CRITICAL)
-    try:
-        suite = load_suite(suite_path)
-        cases = suite.cases
-        if report is not None:
-            report.plan(suite, selected)
-        if selected is not None:
-            cases = [case for case in cases if case.profile == selected]
-            if not cases:
-                raise SuiteError("no tests use the selected profile")
-        names = {case.profile for case in cases}
-        tag_prefix = "ACD5" if query_tag is None else query_tag
-        if not matches(QUERY_TAG, tag_prefix) or any(
-            len(tag_prefix) + len(name) + 1 > MAX_QUERY_TAG_LENGTH for name in names
-        ):
-            raise SuiteError("invalid query tag prefix")
-        profiles = load_profiles(profiles_path, names)
-        if connections_file is not None:
-            connections_file = connections_file.resolve()
-            connections = tomllib.loads(connections_file.read_text(encoding="utf-8"))
-            for name in names:
-                connection = connections.get(name)
-                if not isinstance(connection, dict):
-                    raise SuiteError(
-                        "one or more named Snowflake connections are missing"
-                    )
-                if any(
-                    connection[field] != profiles[name][field]
-                    for field in CONNECTION_FIELDS
-                    if field in connection
-                ):
-                    raise SuiteError(
-                        "named Snowflake connection fields must match the test profile"
-                    )
-
-        if report is not None and not report.write():
-            return 2
-        if selected is not None:
-            print(f"Selected profile: {selected}")
-        status = 0
-        for case in cases:
-            result = run_case(
-                case,
-                profiles[case.profile],
-                connections_file,
-                tag_prefix,
-                report is not None and report.include_query_ids,
-            )
-            if report is not None:
-                report.results[case.id, case.profile] = result
-            if result.diagnostic == "INTERRUPTED":
-                raise KeyboardInterrupt
-            if report is not None and not report.write():
-                return 2
-            status = max(status, EXIT_CODES[result.status])
-        return status
-    except SuiteError as error:
-        print(f"ERROR configuration — {error}", file=sys.stderr)
-    except (OSError, RuntimeError, ValueError, yaml.YAMLError):
-        print(
-            "ERROR configuration — could not read or validate the suite or profiles",
-            file=sys.stderr,
-        )
-    except KeyboardInterrupt:
-        print("ERROR run interrupted", file=sys.stderr)
-        if report is not None:
-            report.run_error = "INTERRUPTED"
-            report.write()
-        return 2
-    finally:
-        logging.disable(previous_logging)
-    if report is not None:
-        report.run_error = "CONFIGURATION_ERROR"
-        report.write()
-    return 2
