@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import json
 import os
+import platform
 import re
 import sys
 from collections.abc import Set
 from contextlib import suppress
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, Literal, TypedDict
 
 if TYPE_CHECKING:
     from accessdiff.suite import Suite
@@ -21,6 +23,10 @@ LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 TOOL_REVISION = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 QUERY_ID = re.compile(
     r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE | re.ASCII
+)
+RELEASE = re.compile(r"[0-9]+(?:\.[0-9]+){1,3}", re.ASCII)
+UTC_TIMESTAMP = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}Z"
 )
 
 DEVIATION_MESSAGES = {
@@ -53,6 +59,56 @@ def tool_version() -> str | None:
         return None
 
 
+def utc_timestamp() -> str:
+    return (
+        datetime.now(timezone.utc)
+        .isoformat(timespec="microseconds")
+        .replace("+00:00", "Z")
+    )
+
+
+def valid_timestamp(value: object) -> bool:
+    if not isinstance(value, str) or not UTC_TIMESTAMP.fullmatch(value):
+        return False
+    try:
+        datetime.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+class RuntimeVersions(TypedDict):
+    python: str
+    connector: str | None
+    snowflake: str
+
+
+def valid_runtime(value: object) -> bool:
+    if not isinstance(value, dict) or value.keys() != {
+        "python",
+        "connector",
+        "snowflake",
+    }:
+        return False
+    return all(
+        (name == "connector" and release is None)
+        or (isinstance(release, str) and RELEASE.fullmatch(release) is not None)
+        for name, release in value.items()
+    )
+
+
+def runtime_versions(server: str) -> RuntimeVersions:
+    try:
+        connector = version("snowflake-connector-python")
+    except PackageNotFoundError:
+        connector = None
+    return {
+        "python": platform.python_version(),
+        "connector": connector if connector and RELEASE.fullmatch(connector) else None,
+        "snowflake": server,
+    }
+
+
 class CaseSummary(TypedDict):
     test_id: str
     profile: str
@@ -62,7 +118,11 @@ class CaseSummary(TypedDict):
     query_id: str | None
 
 
-class RunSummary(TypedDict):
+class CaseSummaryV2(CaseSummary):
+    runtime: RuntimeVersions | None
+
+
+class RunFields(TypedDict):
     schema_version: int
     visibility: str
     run_id: str
@@ -74,7 +134,16 @@ class RunSummary(TypedDict):
     complete: bool
     status: str
     run_error: str | None
+
+
+class RunSummary(RunFields):
     results: list[CaseSummary]
+
+
+class RunSummaryV2(RunFields):
+    started_at: str | None
+    finished_at: str | None
+    results: list[CaseSummaryV2]
 
 
 @dataclass(frozen=True)
@@ -83,6 +152,7 @@ class CaseResult:
     diagnostic: str | None = None
     agent_activated: bool | None = None
     query_id: str | None = None
+    runtime: RuntimeVersions | None = None
 
     def summary(
         self, test_id: str, profile: str, *, include_query_ids: bool
@@ -103,6 +173,14 @@ class CaseResult:
             "query_id": self.query_id if include_query_ids else None,
         }
 
+    def summary_v2(
+        self, test_id: str, profile: str, *, include_query_ids: bool
+    ) -> CaseSummaryV2:
+        return {
+            **self.summary(test_id, profile, include_query_ids=include_query_ids),
+            "runtime": self.runtime,
+        }
+
 
 class RunReport:
     def __init__(
@@ -115,6 +193,7 @@ class RunReport:
         policy_revision: str | None,
         context_revision: str | None,
         include_query_ids: bool,
+        report_version: Literal[1, 2] = 1,
     ) -> None:
         self.path = path
         self.run_id = run_id
@@ -122,6 +201,9 @@ class RunReport:
         self.tool_version = tool_version()
         self.tool_revision = tool_revision
         self.include_query_ids = include_query_ids
+        self.report_version = report_version
+        self.started_at = utc_timestamp() if report_version == 2 else None
+        self.finished_at: str | None = None
         self.revisions: dict[str, str | None] = {
             "data": None,
             "expectations": None,
@@ -142,7 +224,7 @@ class RunReport:
         if any(profile == selected for _, profile in self.results):
             self.selected_profile = selected
 
-    def summary(self) -> RunSummary:
+    def summary(self) -> RunSummary | RunSummaryV2:
         statuses = {result.status for result in self.results.values()}
         complete = (
             self.run_error is None and bool(statuses) and "NOT_RUN" not in statuses
@@ -150,8 +232,8 @@ class RunReport:
         status = "INCOMPLETE"
         if complete:
             status = complete_status(statuses)
-        return {
-            "schema_version": 1,
+        fields: RunFields = {
+            "schema_version": self.report_version,
             "visibility": "internal" if self.include_query_ids else "sanitized",
             "run_id": self.run_id,
             "attempt": self.attempt,
@@ -162,11 +244,29 @@ class RunReport:
             "complete": complete,
             "status": status,
             "run_error": self.run_error,
+        }
+        if self.report_version == 2:
+            return {
+                **fields,
+                "started_at": self.started_at,
+                "finished_at": self.finished_at,
+                "results": [
+                    result.summary_v2(*key, include_query_ids=self.include_query_ids)
+                    for key, result in self.results.items()
+                ],
+            }
+        return {
+            **fields,
             "results": [
                 result.summary(*key, include_query_ids=self.include_query_ids)
                 for key, result in self.results.items()
             ],
         }
+
+    def finish(self) -> bool:
+        if self.started_at is not None and self.finished_at is None:
+            self.finished_at = max(self.started_at, utc_timestamp())
+        return self.write()
 
     def write(self) -> bool:
         temporary = None

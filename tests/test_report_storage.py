@@ -11,6 +11,8 @@ from unittest.mock import Mock
 
 from jsonschema import Draft202012Validator
 
+from examples.results import report_v2
+
 from examples.results.check_storage import (
     REFERENCE_OUTCOMES,
     VerificationError,
@@ -58,8 +60,12 @@ def sqlite_sql(sql):
         "FROM RUN_REPORT_FIELDS_V1 r, LATERAL FLATTEN(INPUT => r.TEST_RESULTS) f",
         "FROM RUN_REPORT_FIELDS_V1 r, json_each(r.TEST_RESULTS) f",
     )
+    sql = sql.replace(
+        "FROM receipts r, LATERAL FLATTEN(INPUT => r.TEST_RESULTS) f",
+        "FROM receipts r, json_each(r.TEST_RESULTS) f",
+    )
     sql = re.sub(
-        r"\b(REPORT|f\.VALUE):([a-z_.]+)::(?:VARCHAR|BOOLEAN|ARRAY)",
+        r"\b(REPORT|f\.VALUE):([a-z_.]+)::(?:VARCHAR|BOOLEAN|ARRAY|NUMBER)",
         r"json_extract(\1, '$.\2')",
         sql,
     )
@@ -96,7 +102,31 @@ class LocalSession:
         statement, binds = self.last_insert
         statement = statement.replace("TO_NUMBER(?, 38, 0)", "CAST(? AS INTEGER)")
         statement = statement.replace("PARSE_JSON(?)", "json(?)")
+        statement = statement.replace(
+            "OBJECT_INSERT(incoming.report::OBJECT, 'imported_at',",
+            "json_insert(incoming.report, '$.imported_at',",
+        )
         return self.database.execute(statement, binds).fetchall()
+
+
+def install_local_store(connection, *, clock=None):
+    connection.create_aggregate("BOOLOR_AGG", 1, BoolOr)
+    connection.executescript(
+        (SQL / "10-report-artifacts-v1.sql").read_text().split("\nCOMMENT =")[0] + ";"
+    )
+    connection.executescript(sqlite_sql((SQL / "30-results-v1.sql").read_text()))
+    if clock is not None:
+        # The local harness keeps the validated UTC representation as text.
+        connection.create_function("SYSDATE", 0, clock)
+        connection.create_function("TO_CHAR", 2, lambda value, _: value)
+        connection.create_function("TO_TIMESTAMP_NTZ", 2, lambda value, _: value)
+        connection.executescript(sqlite_sql(report_v2.view_ddl()))
+
+
+def load_handler(source, name):
+    namespace = {}
+    exec(compile(source.split("$$")[1], name, "exec"), namespace)
+    return namespace[name]
 
 
 class AccessCheckTests(unittest.TestCase):
@@ -133,12 +163,7 @@ class ReportStorageTests(unittest.TestCase):
         self.db = sqlite3.connect(":memory:")
         self.addCleanup(self.db.close)
         self.db.row_factory = sqlite3.Row
-        self.db.create_aggregate("BOOLOR_AGG", 1, BoolOr)
-        self.db.executescript(
-            (SQL / "10-report-artifacts-v1.sql").read_text().split("\nCOMMENT =")[0]
-            + ";"
-        )
-        self.db.executescript(sqlite_sql((SQL / "30-results-v1.sql").read_text()))
+        install_local_store(self.db)
         self.session = LocalSession(self.db)
         source = (SQL / "20-ingest-report-v1.sql").read_text()
         self.handler = {}

@@ -106,8 +106,10 @@ timeouts and unverified contexts produce execution errors.
 
 The [v2 reference suite](../examples/reference/expectations-v2.yaml) exercises
 the synthetic fixture. Existing [v1 suites](../examples/reference/expectations-v1.yaml)
-accept positional ticket IDs and contact values. Both suite formats produce
-[V1 run reports](run-report-v1.md).
+accept positional ticket IDs and contact values. Both suite formats use
+[V1 run reports](run-report-v1.md) by default. Select
+[V2 run reports](run-report-v2.md) with `--report-version 2` to record attempt
+times and runtime versions.
 
 ## Interpret results
 
@@ -119,8 +121,8 @@ accept positional ticket IDs and contact values. Both suite formats produce
 
 Use `--profile` to select one identity. That invocation can pass while its
 report marks the full suite `INCOMPLETE`. Use the
-[report contract](run-report-v1.md) to interpret coverage and assemble
-independently scheduled jobs. Optionally add a `--query-tag` for private
+[coverage rules](run-report-v1.md#coverage-and-outcome) to interpret reports
+from independently scheduled jobs. Optionally add a `--query-tag` for private
 Snowflake evidence. Query IDs belong in restricted storage.
 
 ## Use the Python API

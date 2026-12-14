@@ -1,7 +1,7 @@
 # Reproducible Snowflake lab
 
 The [Synthetic Snowflake lab lifecycle](../../.github/workflows/lab-lifecycle.yml)
-workflow creates a synthetic fixture and a V1 result store in two dedicated
+workflow creates a synthetic fixture and a versioned result store in two dedicated
 schemas. It verifies both policies, collects results under three separate
 identities, writes and reads back the reports, and removes the objects made
 for that run.
@@ -60,7 +60,7 @@ The bootstrap creates the database, warehouse, schema boundaries and role
 bindings. It also creates a foreign control table, owned by `ACCOUNTADMIN`, in
 the fixture schema. The lab owner can read the control and owns the two lab
 schemas. The reader can query the policy-protected fixture, the writer can call
-the result import procedure, and the viewer can select the secure result view.
+the versioned result import procedures, and the viewer can select the secure result views.
 Runtime connections use OIDC and verify the full session context with secondary
 roles disabled.
 
@@ -84,10 +84,13 @@ data, expectations and verified connection profiles throughout.
 | `mask-loss` | PASS | FAIL with the exact synthetic contact for `A-002` visible | PASS |
 | `restored` | PASS | PASS | PASS |
 
-A planned FAIL appears as FAIL in the V1 report. The phase passes its
+A planned FAIL appears as FAIL in the V2 report. The phase passes its
 qualification only when every expected row observation and diagnostic matches.
 The writer imports the archived report and a separate viewer checks every
-stored test result against it. Policy receipts, profile proofs, reports,
+stored test result against it. The writer repeats the baseline import and
+submits a separate V1 baseline receipt. The viewer checks the retained first
+import time, UTC attempt order and unknown timestamps on the V1 receipt.
+Policy receipts, profile proofs, reports,
 writer receipts and readback are available as workflow artifacts. Runtime
 versions and query tags allow correlation with restricted Snowflake history.
 Keep private query IDs and connection or account metadata in restricted

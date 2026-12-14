@@ -29,10 +29,10 @@ HEADER_KEYS = {
 REVISION_KEYS = {"data", "expectations", "baseline_policy", "policy", "context"}
 TEST_KEYS = {"test_id", "profile", "status", "diagnostic", "context", "query_id"}
 CONTEXT_KEYS = {"verified", "secondary_roles_disabled", "agent_activated"}
-INSERT = """
+INSERT_REPORT = """
 INSERT INTO RUN_REPORT_ARTIFACTS_V1 (RUN_ID, ATTEMPT, REPORT_SHA256, PLAN_SHA256, REPORT)
 SELECT incoming.run_id, incoming.attempt, incoming.report_sha256,
-       incoming.plan_sha256, incoming.report
+       incoming.plan_sha256, {stored_report}
 FROM (
   SELECT ? AS run_id, TO_NUMBER(?, 38, 0) AS attempt, ? AS report_sha256,
          ? AS plan_sha256, PARSE_JSON(?) AS report
@@ -43,6 +43,7 @@ WHERE NOT EXISTS (
     AND stored.report_sha256 = incoming.report_sha256
 )
 """
+INSERT = INSERT_REPORT.format(stored_report="incoming.report")
 
 
 class InvalidReport(ValueError):
@@ -98,7 +99,10 @@ def validate_result(result):
 
 def canonical_report(payload):
     require(isinstance(payload, str))
-    report = json.loads(payload, object_pairs_hook=unique_object)
+    return canonical_v1(json.loads(payload, object_pairs_hook=unique_object))
+
+
+def canonical_v1(report):
     require(object_keys(report, HEADER_KEYS))
     require(type(report["schema_version"]) is int and report["schema_version"] == 1)
     require(report["visibility"] == "sanitized")
@@ -167,17 +171,20 @@ def digest(value):
     return hashlib.sha256(value.encode("ascii")).hexdigest()
 
 
+def store(session, report, plan, insert):
+    body = normalize(report)
+    plan_sha = digest(normalize(plan)) if plan is not None else None
+    session.sql(
+        insert,
+        params=[report["run_id"], str(report["attempt"]), digest(body), plan_sha, body],
+    ).collect()
+    return "ACCEPTED"
+
+
 def ingest(session, report_json):
     try:
         report, plan = canonical_report(report_json)
     except (ValueError, RecursionError):
         return "INVALID_REPORT"
-
-    body = normalize(report)
-    plan_sha = digest(normalize(plan)) if plan is not None else None
-    session.sql(
-        INSERT,
-        params=[report["run_id"], str(report["attempt"]), digest(body), plan_sha, body],
-    ).collect()
-    return "ACCEPTED"
+    return store(session, report, plan, INSERT)
 $$;

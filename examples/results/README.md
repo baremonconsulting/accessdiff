@@ -1,6 +1,6 @@
-# Snowflake result storage v1
+# Snowflake result storage
 
-The result store consumes the [ACD-6 JSON report](../../docs/run-report-v1.md) and
+The V1 result store consumes the [V1 JSON report](../../docs/run-report-v1.md) and
 provides `RESULTS_V1` for the application. It needs a Snowflake warehouse and
 standard tables. The importer is a Python 3.12 owner-rights procedure using the
 Snowpark package provided by Snowflake.
@@ -129,3 +129,49 @@ run ID and the outcome of each check. The live proof covers sequential replays, 
 profile submissions, previous-attempt linkage, incomplete and failing runs
 and access using each limited role. It inserts only reports derived from the
 ACD-6 synthetic examples. Repeated proof executions use a new run ID.
+
+## Version 2
+
+Install the V1 store in the result schema first. From the checkout, render the
+V2 importer and view together. The importer uses the same base report validator
+as V1.
+
+```sh
+python -m examples.results.report_v2 > results-v2.sql
+```
+
+Run the rendered statements as the result owner in the selected schema. Grant
+procedure usage to the writer role and view selection to the viewer role. For
+the roles in the synthetic lab above:
+
+```sql
+GRANT USAGE ON PROCEDURE INGEST_RUN_REPORT_V2(VARCHAR) TO ROLE ACCESSDIFF_ACD7_WRITER;
+GRANT SELECT ON VIEW RESULTS_V2 TO ROLE ACCESSDIFF_ACD7_VIEWER;
+```
+
+Use the [V2 JSON report](../../docs/run-report-v2.md) with
+`CALL INGEST_RUN_REPORT_V2(?)` under the writer role. Bind the report as a single
+string as in the V1 example. Both importers accept their respective version
+and use the same receipt table and attempt identity `(RUN_ID, ATTEMPT)`.
+V2 records receive a database-generated UTC import time. The earliest receipt
+time is retained through replay and profile submissions. [Snowflake UTC clock](https://docs.snowflake.com/en/sql-reference/functions/sysdate)
+
+Use the secure view to read recorded attempts.
+
+```sql
+SELECT RUN_ID, ATTEMPT, SCHEMA_VERSION, RUN_STATUS,
+       ATTEMPT_STARTED_AT, ATTEMPT_FINISHED_AT, FIRST_IMPORTED_AT,
+       PROFILE, TEST_ID, PYTHON_VERSION, CONNECTOR_VERSION, SNOWFLAKE_VERSION
+FROM RESULTS_V2
+ORDER BY ATTEMPT_STARTED_AT DESC NULLS LAST, RUN_ID, ATTEMPT DESC, PROFILE, TEST_ID;
+```
+
+The timestamp columns are UTC `TIMESTAMP_NTZ` values. Historical V1 attempts
+appear with an unknown execution and first-import time. A mixed-version attempt
+has unknown version and timing. Version fields are populated for verified,
+unambiguous test sessions. An attempt can have a known start and an unknown
+finish when required shard evidence is pending.
+
+The [automated synthetic lab](../lab/README.md) exercises the V2 importer as
+the result writer and validates replay, ordering, legacy history and runtime
+metadata as a separate viewer.

@@ -90,6 +90,17 @@ def check_distributions(directory: Path) -> tuple[Path, Path, str]:
         directory_name = sdist.name.removesuffix(".tar.gz")
         archive.getmember(f"{directory_name}/src/accessdiff/py.typed")
         archive.getmember(f"{directory_name}/examples/pilot.py")
+        for name in (
+            "docs/run-report-v2.schema.json",
+            "examples/results/report_v2.py",
+            "examples/results/sql/50-ingest-report-v2.sql",
+            "examples/results/sql/60-results-v2.sql",
+        ):
+            with archive.extractfile(f"{directory_name}/{name}") as bundled:
+                if bundled.read() != (ROOT / name).read_bytes():
+                    raise ValueError(
+                        f"{name} in the source distribution differs from the checkout"
+                    )
         with (
             archive.extractfile(f"{directory_name}/PKG-INFO") as metadata,
             archive.extractfile(f"{directory_name}/LICENSE") as license_file,

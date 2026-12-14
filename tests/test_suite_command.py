@@ -282,6 +282,62 @@ class SuiteCommandTests(unittest.TestCase):
                 reference["tool"]["version"] = report["tool"]["version"]
                 self.assertEqual(report, reference)
 
+    def test_v2_report_records_utc_and_only_verified_runtime_with_a_v1_suite(self):
+        started = "2026-01-02T03:04:05.000000Z"
+        finished = "2026-01-02T03:04:06.000000Z"
+        self.context_overrides["a_service"] = {8: "10.44.102"}
+        self.context_overrides["a_agent"] = {1: "WRONG_AGENT_USER"}
+        self.execution_error = "b_service"
+        with (
+            patch("accessdiff.report.utc_timestamp", side_effect=[started, finished]),
+            patch("accessdiff.report.platform.python_version", return_value="3.12.16"),
+            patch(
+                "accessdiff.report.version",
+                side_effect={
+                    "accessdiff": "0.1.0",
+                    "snowflake-connector-python": "5.3.0",
+                }.__getitem__,
+            ),
+        ):
+            code, report = self.invoke_report("--report-version", "2")
+        self.assertEqual(
+            (code, report["schema_version"], report["status"]), (2, 2, "ERROR")
+        )
+        self.assertEqual(report["revisions"]["expectations"], "expectations-v1")
+        self.assertEqual(
+            (report["started_at"], report["finished_at"]), (started, finished)
+        )
+        self.assertNotIn("imported_at", report)
+        runtime = {"python": "3.12.16", "connector": "5.3.0"}
+        self.assertEqual(
+            [case["runtime"] for case in report["results"]],
+            [
+                {**runtime, "snowflake": "10.44.102"},
+                None,
+                {**runtime, "snowflake": "10.44.101"},
+            ],
+        )
+
+    def test_v2_checkpoint_carries_a_start_and_interruption_finalizes_its_time(self):
+        started = "2026-01-02T03:04:05.000000Z"
+        finished = "2026-01-02T03:04:06.000000Z"
+        path = self.directory / "example.json"
+
+        def interrupt(**_):
+            checkpoint = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(checkpoint["started_at"], started)
+            self.assertIsNone(checkpoint["finished_at"])
+            raise KeyboardInterrupt
+
+        self.connect.side_effect = interrupt
+        with patch("accessdiff.report.utc_timestamp", side_effect=[started, finished]):
+            code, report = self.invoke_report("--report-version", "2")
+        self.assertEqual(
+            (code, report["run_error"], report["finished_at"]),
+            (2, "INTERRUPTED", finished),
+        )
+        self.assertIsNone(report["results"][0]["runtime"])
+
     def test_selected_failure_preserves_the_outcome_without_claiming_suite_coverage(
         self,
     ):

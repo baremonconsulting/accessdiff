@@ -19,7 +19,13 @@ from accessdiff.profiles import (
     Profiles,
     load_profiles,
 )
-from accessdiff.report import DEVIATION_MESSAGES, CaseResult, RunReport, query_id
+from accessdiff.report import (
+    DEVIATION_MESSAGES,
+    CaseResult,
+    RunReport,
+    query_id,
+    runtime_versions,
+)
 from accessdiff.session import Cursor, connect_profile, verify_context
 from accessdiff.suite import (
     Case,
@@ -196,11 +202,13 @@ def run_case(
     *,
     observe: CaseObserver | None = None,
     control: Profile | None = None,
+    include_runtime: bool = False,
 ) -> CaseResult:
     """Verify context and evaluate one case on the same cursor."""
     failure = "CONNECTION_ERROR"
     agent = None
     sfqid = None
+    runtime = None
     try:
         with closing(
             connect_profile(case.profile, profile, connections_file, tag_prefix)
@@ -210,6 +218,8 @@ def run_case(
                 server = verify_context(cursor, profile)
                 agent = profile["user_type"] == "SERVICE_AGENT"
                 failure = "QUERY_ERROR"
+                if include_runtime:
+                    runtime = runtime_versions(server)
                 try:
                     result = cursor.execute(case.query, num_statements=1)
                 except Exception as error:
@@ -231,15 +241,15 @@ def run_case(
                         sfqid = query_id(getattr(result, "sfqid", None))
                     difference = evaluate_result(case, result, server, observe)
     except KeyboardInterrupt:
-        return CaseResult("ERROR", "INTERRUPTED", agent, sfqid)
+        return CaseResult("ERROR", "INTERRUPTED", agent, sfqid, runtime)
     except Exception:
         print(f"ERROR {case.id} — {ERROR_MESSAGES[failure]}", file=sys.stderr)
-        return CaseResult("ERROR", failure, agent, sfqid)
+        return CaseResult("ERROR", failure, agent, sfqid, runtime)
     if difference is not None:
         print(f"FAIL {case.id} — {DEVIATION_MESSAGES[difference]}")
-        return CaseResult("FAIL", difference, agent, sfqid)
+        return CaseResult("FAIL", difference, agent, sfqid, runtime)
     print(f"PASS {case.id}")
-    return CaseResult("PASS", agent_activated=agent, query_id=sfqid)
+    return CaseResult("PASS", agent_activated=agent, query_id=sfqid, runtime=runtime)
 
 
 def run(
@@ -274,6 +284,7 @@ def run(
                 plan.tag_prefix,
                 report is not None and report.include_query_ids,
                 control=plan.profiles[alias] if alias is not None else None,
+                include_runtime=report is not None and report.report_version == 2,
             )
             if report is not None:
                 report.results[case.id, case.profile] = result
@@ -282,6 +293,8 @@ def run(
             if report is not None and not report.write():
                 return 2
             status = max(status, EXIT_CODES[result.status])
+        if report is not None and report.report_version == 2 and not report.finish():
+            return 2
         return status
     except SuiteError as error:
         print(f"ERROR configuration — {error}", file=sys.stderr)
@@ -294,11 +307,11 @@ def run(
         print("ERROR run interrupted", file=sys.stderr)
         if report is not None:
             report.run_error = "INTERRUPTED"
-            report.write()
+            report.finish()
         return 2
     finally:
         logging.disable(previous_logging)
     if report is not None:
         report.run_error = "CONFIGURATION_ERROR"
-        report.write()
+        report.finish()
     return 2

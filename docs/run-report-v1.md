@@ -1,5 +1,8 @@
 # Run report v1
 
+V1 is the default JSON report format for both suite versions.
+Use [run report v2](run-report-v2.md) for UTC attempt times and runtime versions.
+
 Use `--report` with a new filename in a private directory that already exists.
 This example uses the provisioned [reference fixture](../examples/reference/README.md)
 and [local connection profiles](snowflake-testing.md). From the repository root:

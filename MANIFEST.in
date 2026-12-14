@@ -1,7 +1,7 @@
 include CHANGELOG.md CODE_OF_CONDUCT.md CONTRIBUTING.md SECURITY.md SUPPORT.md
 include .github/workflows/*.yml .github/actions/lab-setup/action.yml
 include .streamlit/config.toml
-include docs/*.md docs/run-report-v1.schema.json
+include docs/*.md docs/run-report-v1.schema.json docs/run-report-v2.schema.json
 include examples/profiles.toml
 include examples/pilot.py
 include examples/lab/*.py examples/lab/README.md examples/lab/config.example.toml
@@ -11,7 +11,8 @@ include examples/reference/controlled-regression-v1.yaml examples/reference/quer
 include examples/reference/sql/*.sql examples/reference/sql/policies/*.sql
 include examples/reports/error.json examples/reports/fail.json
 include examples/reports/incomparable.json examples/reports/incomplete.json examples/reports/pass.json
-include examples/results/README.md examples/results/check_storage.py examples/results/ci-writer.sql
+include examples/results/README.md examples/results/check_storage.py examples/results/report_v2.py
+include examples/results/ci-writer.sql
 include examples/results/sql/*.sql
 include examples/streamlit/README.md examples/streamlit/app.py
 include examples/streamlit/requirements.txt examples/streamlit/style.css
