@@ -43,6 +43,14 @@ def main():
     cleanup = commands.add_parser("cleanup")
     cleanup.add_argument("readback", type=Path)
     cleanup.add_argument("output", type=Path)
+    verify_prepared = commands.add_parser("verify-prepared-cleanup")
+    verify_prepared.add_argument("metadata", type=Path)
+    verify_prepared.add_argument("prepared", type=Path)
+    verify_prepared.add_argument("output", type=Path)
+    cleanup_prepared = commands.add_parser("cleanup-prepared")
+    cleanup_prepared.add_argument("proof", type=Path)
+    cleanup_prepared.add_argument("prepared", type=Path)
+    cleanup_prepared.add_argument("output", type=Path)
     commands.add_parser("restore")
 
     args = parser.parse_args()
@@ -67,12 +75,62 @@ def main():
 
         current = run.Run.from_env()
         prior = os.environ.get("LAB_RECOVERY_RUN")
+        revision = os.environ.get("LAB_RECOVERY_REVISION") or None
+        if args.command in {"verify-prepared-cleanup", "cleanup-prepared"}:
+            run.require(
+                prior and revision, "Specify the original run ID and source SHA"
+            )
+            original = current.prior(prior, revision)
+            config = current.load_config()
+            if args.command == "verify-prepared-cleanup":
+                proof = run.verify_prepared_recovery(
+                    original, current, config, args.metadata, args.prepared
+                )
+                run.write_json(args.output, proof)
+            else:
+                foreign = run.prepared_recovery_foreign(
+                    original, current, args.proof, args.prepared
+                )
+                with database.session(config, "owner", current.tag(args.command)) as (
+                    cursor,
+                    server,
+                ):
+                    removed = database.remove(
+                        cursor,
+                        config,
+                        original.marker,
+                        foreign,
+                        require_empty_store=True,
+                    )
+                    run.write_json(
+                        args.output,
+                        original.receipt(
+                            "prepared-cleanup",
+                            foreign_control=foreign,
+                            removed=removed,
+                            runtime=run.metadata(server),
+                            recovery_run_id=current.number,
+                            recovery_source_revision=current.revision,
+                        ),
+                    )
+            print(f"Lab {args.command} completed.")
+            return 0
+
         if prior:
             run.require(
                 args.command in {"verify", "restore", "cleanup"},
                 "Unsupported recovery operation",
             )
-            current = current.prior(prior)
+            run.require(
+                revision is None or args.command == "verify",
+                "Restore and cleanup use the approved source SHA",
+            )
+            current = current.prior(prior, revision)
+        else:
+            run.require(
+                revision is None,
+                "An original source SHA requires an original run ID",
+            )
         if args.command == "verify":
             return 0
         if args.command == "assemble":

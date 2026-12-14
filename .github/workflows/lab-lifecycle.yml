@@ -19,8 +19,13 @@ on:
           - exercise
           - restore
           - cleanup
+          - cleanup-prepared
       recovery_run_id:
         description: Original run ID for restore or cleanup
+        required: false
+        type: string
+      recovery_revision:
+        description: Original full SHA for cleanup-prepared
         required: false
         type: string
 
@@ -33,6 +38,7 @@ env:
   LAB_EXPECTED_REVISION: ${{ inputs.expected_revision }}
   LAB_CONFIG_SHA256: ${{ inputs.config_sha256 }}
   LAB_RECOVERY_RUN: ${{ inputs.recovery_run_id }}
+  LAB_RECOVERY_REVISION: ${{ inputs.recovery_revision }}
 
 jobs:
   verify:
@@ -54,8 +60,9 @@ jobs:
           LAB_OPERATION: ${{ inputs.operation }}
         run: |
           case "$LAB_OPERATION" in
-            exercise) test -z "$LAB_RECOVERY_RUN" ;;
-            restore|cleanup) test -n "$LAB_RECOVERY_RUN" ;;
+            exercise) test -z "$LAB_RECOVERY_RUN"; test -z "$LAB_RECOVERY_REVISION" ;;
+            restore|cleanup) test -n "$LAB_RECOVERY_RUN"; test -z "$LAB_RECOVERY_REVISION" ;;
+            cleanup-prepared) test -n "$LAB_RECOVERY_RUN"; test -n "$LAB_RECOVERY_REVISION" ;;
             *) exit 1 ;;
           esac
           python -m examples.lab verify
@@ -286,5 +293,55 @@ jobs:
         with:
           name: lab-cleanup-1
           path: evidence/cleanup.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Fetch evidence of the original failed exercise
+        if: inputs.operation == 'cleanup-prepared'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          umask 077
+          mkdir -p evidence/metadata
+          endpoint="repos/$GITHUB_REPOSITORY/actions/runs/$LAB_RECOVERY_RUN"
+          gh api "$endpoint" > evidence/metadata/run.json
+          gh api "$endpoint/attempts/1/jobs?per_page=100" > evidence/metadata/jobs.json
+          gh api "$endpoint/artifacts?per_page=100" > evidence/metadata/artifacts.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.operation == 'cleanup-prepared'
+        with:
+          name: lab-prepared-1
+          run-id: ${{ inputs.recovery_run_id }}
+          github-token: ${{ github.token }}
+          path: evidence/prepared
+      - name: Verify the original failure, restoration and preparation artifact
+        if: inputs.operation == 'cleanup-prepared'
+        env:
+          ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
+        run: |
+          umask 077
+          python -m examples.lab verify-prepared-cleanup \
+            evidence/metadata evidence/prepared/prepared.json evidence/recovery.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.operation == 'cleanup-prepared'
+        with:
+          name: lab-prepared-recovery-1
+          path: |
+            evidence/prepared/prepared.json
+            evidence/recovery.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Clean up a preparation with no stored results
+        if: inputs.operation == 'cleanup-prepared'
+        env:
+          ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
+        run: |
+          umask 077
+          python -m examples.lab cleanup-prepared \
+            evidence/recovery.json evidence/prepared/prepared.json evidence/prepared-cleanup.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.operation == 'cleanup-prepared'
+        with:
+          name: lab-prepared-cleanup-1
+          path: evidence/prepared-cleanup.json
           if-no-files-found: error
           retention-days: 14

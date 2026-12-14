@@ -56,12 +56,16 @@ class Run:
         )
         return cls(number, revision, config_sha256)
 
-    def prior(self, number):
+    def prior(self, number, revision=None):
         require(
             match(RUN_ID, number) and number != self.number,
             "Specify the original workflow run ID",
         )
-        return replace(self, number=number)
+        require(
+            revision is None or match(COMMIT, revision),
+            "Specify the original full source SHA",
+        )
+        return replace(self, number=number, revision=revision or self.revision)
 
     def load_config(self):
         config = Config.load(os.environ.pop("ACCESSDIFF_LAB_CONFIG", ""))
@@ -170,6 +174,98 @@ def prepared_foreign(run, path):
         "Preparation evidence does not match the lab run",
     )
     return foreign
+
+
+def prepared_recovery_receipt(original, recovery, prepared, artifact_id):
+    require(
+        type(artifact_id) is int and artifact_id > 0, "Invalid preparation artifact ID"
+    )
+    return original.receipt(
+        "prepared-recovery",
+        foreign_control=prepared_foreign(original, prepared),
+        prepared_sha256=ci_run.report_digest(prepared),
+        artifact_id=artifact_id,
+        recovery_run_id=recovery.number,
+        recovery_source_revision=recovery.revision,
+    )
+
+
+def verify_prepared_recovery(original, recovery, config, metadata, prepared):
+    prior = read_json(metadata / "run.json")
+    number = int(original.number)
+    require(
+        prior["id"] == number
+        and prior["status"] == "completed"
+        and prior["conclusion"] == "failure"
+        and prior["event"] == "workflow_dispatch"
+        and prior["run_attempt"] == 1
+        and prior["path"] == WORKFLOW
+        and prior["head_branch"] == "main"
+        and prior["head_sha"] == original.revision
+        and all(
+            prior[key]["full_name"] == config.repository
+            and str(prior[key]["id"]) == config.repository_id
+            for key in ("repository", "head_repository")
+        ),
+        "The original run is not an approved failed lab exercise",
+    )
+    listing = read_json(metadata / "jobs.json")
+    jobs = listing["jobs"]
+    require(
+        len(jobs) == listing["total_count"]
+        and len({job["id"] for job in jobs}) == len(jobs)
+        and all(
+            job["run_id"] == number
+            and job["head_sha"] == original.revision
+            and job["status"] == "completed"
+            for job in jobs
+        ),
+        "The job list does not match the original run",
+    )
+    ran = [job for job in jobs if job["conclusion"] != "skipped"]
+    expected = {
+        "Verify the dispatch": "success",
+        "Prepare the isolated fixture and result store": "success",
+        "baseline / Verify the applied policy for baseline": "failure",
+        "Restore the baseline after an interrupted phase": "success",
+    }
+    require(
+        len(ran) == len(expected)
+        and {job["name"]: job["conclusion"] for job in ran} == expected,
+        "Recovery requires a baseline policy failure before collection and a successful restore",
+    )
+    artifacts = read_json(metadata / "artifacts.json")
+    require(
+        artifacts["total_count"] == len(artifacts["artifacts"]) == 1,
+        "Recovery requires exactly the retained preparation artifact",
+    )
+    entry = artifacts["artifacts"][0]
+    source = entry["workflow_run"]
+    require(
+        entry["name"] == "lab-prepared-1"
+        and entry["expired"] is False
+        and source["id"] == number
+        and source["head_sha"] == original.revision
+        and source["head_branch"] == "main"
+        and all(
+            str(source[key]) == config.repository_id
+            for key in ("repository_id", "head_repository_id")
+        ),
+        "The retained preparation artifact belongs to a different run",
+    )
+    return prepared_recovery_receipt(original, recovery, prepared, entry["id"])
+
+
+def prepared_recovery_foreign(original, recovery, proof, prepared):
+    receipt = read_json(proof)
+    require(
+        receipt
+        == prepared_recovery_receipt(
+            original, recovery, prepared, receipt.get("artifact_id")
+        ),
+        "The preparation recovery proof does not match this dispatch",
+    )
+    return receipt["foreign_control"]
 
 
 def fixture_inputs():
