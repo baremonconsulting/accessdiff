@@ -233,9 +233,13 @@ def provision(connect, config, tag, account):
                 cursor.close()
     with session(connect, config, OWNER, tag, account) as owner:
         owner.execute("USE SCHEMA ACCESSDIFF_ACD7.REPORTING")
-        for path in sorted(SQL.glob("*.sql")):
-            if path.name.startswith("00-"):
-                continue
+        for name in (
+            "10-report-artifacts-v1.sql",
+            "20-ingest-report-v1.sql",
+            "30-results-v1.sql",
+            "40-grant-lab.sql",
+        ):
+            path = SQL / name
             with path.open(encoding="utf-8") as script:
                 for cursor in owner.connection.execute_stream(
                     script, remove_comments=True

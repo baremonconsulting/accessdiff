@@ -8,7 +8,7 @@ from hashlib import sha256
 from importlib.metadata import version
 
 from accessdiff.evaluation import RowExpectation
-from accessdiff.report import RunReport
+from accessdiff.report import RunReport, valid_timestamp
 from accessdiff.runner import EXIT_CODES, run_case
 from accessdiff.suite import ExpectationCase, load_suite
 
@@ -119,6 +119,7 @@ class Phase:
             policy_revision=database.POLICIES[self.phase],
             context_revision=f"lab-{self.run.config_sha256}",
             include_query_ids=False,
+            report_version=2,
         )
         report.plan(load_suite(SUITE), selected)
         return report
@@ -375,11 +376,12 @@ def collect(phase, config, profile, policy_path, directory):
         phase.run.tag(phase.phase),
         False,
         observe=observe,
+        include_runtime=True,
     )
     if result.diagnostic == "INTERRUPTED":
         report.run_error = "INTERRUPTED"
     report.results[case.id, profile] = result
-    require(report.write(), "Could not checkpoint the profile result")
+    require(report.finish(), "Could not finalize the profile result")
     (directory / ci_run.EXIT_NAME).write_text(
         f"{EXIT_CODES[result.status]}\n", encoding="ascii"
     )
@@ -407,6 +409,9 @@ def collect(phase, config, profile, policy_path, directory):
 def qualifies(phase, report):
     return (
         report["complete"] is True
+        and valid_timestamp(report["started_at"])
+        and valid_timestamp(report["finished_at"])
+        and report["started_at"] <= report["finished_at"]
         and len(report["results"]) == len(READER_TYPES)
         and all(
             result["profile"] in READER_TYPES
@@ -424,6 +429,7 @@ def qualifies(phase, report):
                 "secondary_roles_disabled": True,
                 "agent_activated": READER_TYPES[result["profile"]] == "SERVICE_AGENT",
             }
+            and runtime_is_valid(result["runtime"])
             for result in report["results"]
         )
     )
@@ -438,6 +444,9 @@ def assemble(phase, policy_path, incoming, directory):
         state == "RECEIVED" for state in states.values()
     )
     if qualified:
+        runtimes = {
+            result["profile"]: result["runtime"] for result in report["results"]
+        }
         for case in load_suite(SUITE).cases:
             shard = incoming / f"{phase.prefix}-profile-{case.profile}-1"
             try:
@@ -451,7 +460,9 @@ def assemble(phase, policy_path, incoming, directory):
                     runtime=runtime,
                     matching_rows=len(expected_rows(case, phase.phase)),
                 )
-                qualified &= observation == expected and runtime_is_valid(runtime)
+                qualified &= (
+                    observation == expected and runtime == runtimes[case.profile]
+                )
             except (OSError, ValueError, AttributeError):
                 qualified = False
     write_json(
@@ -493,13 +504,34 @@ def checked_report(phase, directory):
     return report, sha, qualified, foreign
 
 
+def legacy_report(report):
+    """Use a separate attempt identity to witness a historical v1 projection."""
+    legacy = {
+        key: value
+        for key, value in report.items()
+        if key not in {"started_at", "finished_at"}
+    }
+    legacy.update(schema_version=1, run_id=report["run_id"] + "-v1")
+    legacy["results"] = [
+        {key: value for key, value in result.items() if key != "runtime"}
+        for result in report["results"]
+    ]
+    return legacy
+
+
 def persist(phase, config, directory, output):
     report, sha, qualified, foreign = checked_report(phase, directory)
+    replayed_after = None
     with database.session(config, "results_writer", phase.run.tag(phase.phase)) as (
         cursor,
         server,
     ):
         database.store_report(cursor, config, report)
+        if phase.phase == "baseline" and qualified:
+            database.verify_result_permissions(cursor, config, writer=True)
+            replayed_after = database.current_utc(cursor)
+            database.store_report(cursor, config, report)
+            database.store_report(cursor, config, legacy_report(report))
     write_json(
         output,
         phase.receipt(
@@ -508,6 +540,7 @@ def persist(phase, config, directory, output):
             qualified=qualified,
             foreign_control=foreign,
             runtime=metadata(server),
+            replayed_after=replayed_after,
         ),
     )
     require(qualified, "The archived report was stored but does not qualify the phase")
@@ -523,9 +556,15 @@ def readback(run, config, incoming, output):
         )
         stored = read_json(incoming / f"lab-stored-{name}-1" / "stored.json")
         runtime = stored.get("runtime")
+        replayed_after = stored.get("replayed_after")
         require(
             qualified
             and runtime_is_valid(runtime)
+            and (
+                valid_timestamp(replayed_after)
+                if name == "baseline"
+                else replayed_after is None
+            )
             and stored
             == phase.receipt(
                 "stored",
@@ -533,6 +572,7 @@ def readback(run, config, incoming, output):
                 qualified=True,
                 foreign_control=phase_foreign,
                 runtime=runtime,
+                replayed_after=replayed_after,
             ),
             "Missing exact storage receipt",
         )
@@ -541,16 +581,40 @@ def readback(run, config, incoming, output):
             "Foreign control identities differ across phases",
         )
         foreign = phase_foreign
-        checked[name] = (report, sha)
+        checked[name] = (report, sha, replayed_after)
 
     evidence = {}
     with database.session(config, "results_viewer", run.tag("readback")) as (
         cursor,
         server,
     ):
-        for name, (report, sha) in checked.items():
-            rows = database.verify_result_store(cursor, config, report)
+        for name, (report, sha, replayed_after) in checked.items():
+            rows, imported = database.verify_result_store(cursor, config, report)
+            if replayed_after is not None:
+                require(
+                    imported < replayed_after,
+                    "The first import time changed during replay",
+                )
+                print(
+                    f"PASS baseline first import {imported}, replay after {replayed_after}"
+                )
             evidence[name] = {"report_sha256": sha, "result_rows": rows}
+        legacy = legacy_report(checked["baseline"][0])
+        database.verify_result_store(cursor, config, legacy)
+        database.verify_result_permissions(cursor, config, writer=False)
+
+        order = [checked[name][0]["run_id"] for name in reversed(database.PHASES)]
+        order.append(legacy["run_id"])
+        placeholders = ", ".join("?" for _ in order)
+        ranked = cursor.execute(
+            f"SELECT DISTINCT RUN_ID, ATTEMPT_STARTED_AT FROM {config.scope('results')}.{database.RESULTS_V2} "
+            f"WHERE RUN_ID IN ({placeholders}) ORDER BY ATTEMPT_STARTED_AT DESC NULLS LAST, RUN_ID",
+            tuple(order),
+        ).fetchall()
+        require(
+            [row[0] for row in ranked] == order, "Stored attempts are out of UTC order"
+        )
+    print("PASS v2 readback, replay timestamp, legacy projection and separate roles")
     write_json(
         output,
         run.receipt(

@@ -33,7 +33,8 @@ accessdiff check-profiles examples/profiles.toml
 - The [manual reference fixture](examples/reference/README.md) exercises
   row loss. The [automated synthetic lab](examples/lab/README.md) exercises
   both row loss and a masking regression.
-- [Run report v1](docs/run-report-v1.md) defines the JSON format. The
+- [Run report v1](docs/run-report-v1.md) and [run report v2](docs/run-report-v2.md)
+  define the JSON formats. The
   [versioned result store](examples/results/README.md) documents import and
   readback in Snowflake.
 - [Trusted Snowflake runs](docs/trusted-snowflake-ci.md) explains the upstream

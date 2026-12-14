@@ -6,8 +6,11 @@ import sqlite3
 import tempfile
 import unittest
 from contextlib import closing, contextmanager, nullcontext
+from itertools import count
 from pathlib import Path
 from unittest.mock import Mock, patch
+
+from jsonschema import Draft202012Validator, FormatChecker
 
 from accessdiff.session import CONTEXT_SQL
 from accessdiff.suite import load_suite
@@ -15,7 +18,14 @@ from accessdiff.suite import load_suite
 from examples.lab import database, run
 from examples.lab.__main__ import main as lab_main
 from examples.lab.config import Config, LabError, READER_TYPES, bootstrap_sql
-from test_report_storage import BoolOr, LocalSession, SQL, sqlite_sql
+from examples.results import report_v2
+from test_report_storage import (
+    ROOT,
+    SQL,
+    LocalSession,
+    install_local_store,
+    load_handler,
+)
 
 CONFIG_FILE = Path(__file__).resolve().parents[1] / "examples/lab/config.example.toml"
 CONFIG_TEXT = CONFIG_FILE.read_text(encoding="utf-8")
@@ -206,6 +216,7 @@ class LabLifecycleTests(unittest.TestCase):
             connection, cursor = self.fake_reader(profile, rows)
             with (
                 patch("accessdiff.runner.connect_profile", return_value=connection),
+                patch("accessdiff.runner.runtime_versions", return_value=RUNTIME),
                 patch.object(run, "metadata", return_value=RUNTIME),
             ):
                 if wrong:
@@ -225,28 +236,25 @@ class LabLifecycleTests(unittest.TestCase):
         return phase, directory
 
     def test_five_phases_flow_through_the_real_report_ingest_and_view(self):
+        validator = Draft202012Validator(
+            json.loads((ROOT / "docs/run-report-v2.schema.json").read_text()),
+            format_checker=FormatChecker(),
+        )
         with (
             tempfile.TemporaryDirectory() as work,
             closing(sqlite3.connect(":memory:")) as connection,
         ):
             root = Path(work)
-            connection.create_aggregate("BOOLOR_AGG", 1, BoolOr)
-            connection.executescript(
-                (SQL / "10-report-artifacts-v1.sql").read_text().split("\nCOMMENT =")[0]
-                + ";"
+            ticks = count()
+            install_local_store(
+                connection, clock=lambda: f"2026-01-02T03:04:05.{next(ticks):06d}Z"
             )
-            connection.executescript(
-                sqlite_sql((SQL / "30-results-v1.sql").read_text())
-            )
-            handler = {}
-            exec(
-                compile(
-                    (SQL / "20-ingest-report-v1.sql").read_text().split("$$")[1],
-                    "INGEST_RUN_REPORT_V1",
-                    "exec",
+            handlers = {
+                database.IMPORT: load_handler(
+                    (SQL / "20-ingest-report-v1.sql").read_text(), "ingest"
                 ),
-                handler,
-            )
+                database.IMPORT_V2: load_handler(report_v2.ingest_ddl(), "ingest_v2"),
+            }
             importer = LocalSession(connection)
             identities = []
 
@@ -257,25 +265,23 @@ class LabLifecycleTests(unittest.TestCase):
                 identities.append(identity)
                 cursor = Mock()
 
-                def execute(sql, params):
-                    if identity == "results_writer":
-                        self.assertEqual(
-                            sql,
-                            f"CALL {config.scope('results')}.INGEST_RUN_REPORT_V1(?)",
-                        )
+                def execute(sql, params=()):
+                    scope = config.scope("results") + "."
+                    if sql.startswith("CALL "):
+                        self.assertEqual(identity, "results_writer")
+                        name = sql.removeprefix(f"CALL {scope}").removesuffix("(?)")
                         cursor.fetchone.return_value = (
-                            handler["ingest"](importer, params[0]),
+                            handlers[name](importer, params[0]),
                         )
                         return cursor
-                    return connection.execute(
-                        sql.replace(config.scope("results") + ".", ""), params
-                    )
+                    return connection.execute(sql.replace(scope, ""), params)
 
                 cursor.execute.side_effect = execute
                 yield cursor, RUNTIME["snowflake"]
 
             with (
                 patch.object(database, "session", storage_session),
+                patch.object(database, "verify_result_permissions") as permissions,
                 patch.object(run, "metadata", return_value=RUNTIME),
             ):
                 for name in database.PHASES:
@@ -288,6 +294,8 @@ class LabLifecycleTests(unittest.TestCase):
                         report["status"], "FAIL" if name.endswith("-loss") else "PASS"
                     )
                     self.assertTrue(qualified)
+                    self.assertEqual(report["schema_version"], 2)
+                    validator.validate(report)
                     sanitized = json.dumps(report)
                     for value in (
                         self.config.account,
@@ -298,7 +306,11 @@ class LabLifecycleTests(unittest.TestCase):
                 proof = root / "readback.json"
                 run.readback(self.invocation, self.config, root, proof)
             self.assertEqual(identities, ["results_writer"] * 5 + ["results_viewer"])
-            self.assertEqual(importer.calls, 5)
+            self.assertEqual(importer.calls, 7)
+            self.assertEqual(
+                [call.kwargs["writer"] for call in permissions.call_args_list],
+                [True, False],
+            )
             self.assertEqual(run.cleanup_foreign(self.invocation, proof), FOREIGN)
             proof_data = run.read_json(proof)
             proof_data["phases"].pop("restored")
@@ -563,7 +575,8 @@ class LabLifecycleTests(unittest.TestCase):
             ),
         ):
             self.assertEqual(
-                database.remove(cursor, self.config, self.invocation.marker, FOREIGN), 9
+                database.remove(cursor, self.config, self.invocation.marker, FOREIGN),
+                11,
             )
             self.assertEqual(
                 database.remove(cursor, self.config, self.invocation.marker, FOREIGN), 0

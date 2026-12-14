@@ -23,6 +23,7 @@ def prepare_report(
         args.tool_revision,
         args.policy_revision,
         args.context_revision,
+        args.report_version,
     )
     if args.report is None:
         if any(value is not None for value in options) or args.include_query_ids:
@@ -50,6 +51,7 @@ def prepare_report(
         policy_revision=args.policy_revision,
         context_revision=args.context_revision,
         include_query_ids=args.include_query_ids,
+        report_version=args.report_version if args.report_version is not None else 1,
     )
 
 
@@ -126,6 +128,12 @@ def main(argv: list[str] | None = None) -> int:
     test = commands.add_parser("test", help="run a versioned suite in Snowflake")
     add_run_arguments(test)
     test.add_argument("--report", type=Path, help="write JSON to a new report file")
+    test.add_argument(
+        "--report-version",
+        type=int,
+        choices=(1, 2),
+        help="JSON schema version (default: 1)",
+    )
     test.add_argument(
         "--run-id", help="shared run identifier (default: a generated UUID)"
     )

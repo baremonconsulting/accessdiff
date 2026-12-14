@@ -8,6 +8,7 @@ from io import StringIO
 from pathlib import Path
 
 from accessdiff.profiles import CONNECTION_FIELDS
+from accessdiff.report import valid_timestamp
 from accessdiff.session import github_id_token, verify_context
 
 from examples.lab.config import (
@@ -18,6 +19,8 @@ from examples.lab.config import (
     sql_string,
 )
 from examples.reference import check_phase
+from examples.results import report_v2
+from examples.results.check_storage import denied
 
 REFERENCE_SQL = check_phase.FIXTURE / "sql"
 RESULTS_SQL = Path(__file__).resolve().parents[1] / "results" / "sql"
@@ -29,6 +32,9 @@ MASK = "CONTACT_VISIBILITY"
 FIXTURE_TABLE = "TICKETS"
 IMPORT = "INGEST_RUN_REPORT_V1"
 RESULTS = "RESULTS_V1"
+IMPORT_V2 = "INGEST_RUN_REPORT_V2"
+RESULTS_V2 = "RESULTS_V2"
+UTC_FORMAT = 'YYYY-MM-DD"T"HH24:MI:SS.FF6"Z"'
 PHASES = ("baseline", "row-loss", "row-restored", "mask-loss", "restored")
 POLICIES = dict(
     zip(PHASES, (BASELINE_ROW, ROW_LOSS, BASELINE_ROW, MASK_LOSS, BASELINE_ROW))
@@ -57,9 +63,11 @@ class Object:
 
 # Drop the report store after its dependents and policies after the protected table.
 OBJECTS = (
+    Object("results", "VIEW", RESULTS_V2),
     Object("results", "VIEW", RESULTS),
     Object("results", "VIEW", "RUN_REPORT_TEST_FIELDS_V1"),
     Object("results", "VIEW", "RUN_REPORT_FIELDS_V1"),
+    Object("results", "PROCEDURE", IMPORT_V2),
     Object("results", "PROCEDURE", IMPORT),
     Object("results", "TABLE", "RUN_REPORT_ARTIFACTS_V1"),
     Object("fixture", "TABLE", FIXTURE_TABLE),
@@ -165,24 +173,34 @@ def marked_result_ddl(config, comment):
     )
     table = table.replace(original_comment, marker)
 
-    procedure = (RESULTS_SQL / "20-ingest-report-v1.sql").read_text(encoding="utf-8")
+    procedures = (
+        (RESULTS_SQL / "20-ingest-report-v1.sql").read_text(encoding="utf-8"),
+        report_v2.ingest_ddl(),
+    )
     signature = "EXECUTE AS OWNER\nAS\n$$"
     require(
-        procedure.count(signature) == 1,
+        all(procedure.count(signature) == 1 for procedure in procedures),
         "The versioned storage procedure definition changed",
     )
-    procedure = procedure.replace(signature, f"COMMENT = {marker}\n{signature}")
+    procedures = [
+        procedure.replace(signature, f"COMMENT = {marker}\n{signature}")
+        for procedure in procedures
+    ]
 
-    views = (RESULTS_SQL / "30-results-v1.sql").read_text(encoding="utf-8")
+    views = (
+        (RESULTS_SQL / "30-results-v1.sql").read_text(encoding="utf-8")
+        + "\n"
+        + report_v2.view_ddl()
+    )
     views, count = re.subn(
         r"^(CREATE (?:SECURE )?VIEW \w+) AS$",
         rf"\1 COMMENT = {marker} AS",
         views,
         flags=re.MULTILINE,
     )
-    require(count == 3, "The versioned result view definitions changed")
+    require(count == 4, "The versioned result view definitions changed")
 
-    for source in (table, procedure, views):
+    for source in (table, *procedures, views):
         for statement, is_put_or_get in split_statements(
             StringIO(source), remove_comments=True
         ):
@@ -424,12 +442,14 @@ def prepare(cursor, config, comment):
     try:
         for statement in result_ddl:
             cursor.execute(statement, num_statements=1)
-        cursor.execute(
-            f"GRANT USAGE ON PROCEDURE {results}.{IMPORT}(VARCHAR) TO ROLE {config.roles['writer']}"
-        )
-        cursor.execute(
-            f"GRANT SELECT ON VIEW {results}.{RESULTS} TO ROLE {config.roles['viewer']}"
-        )
+        for procedure in (IMPORT, IMPORT_V2):
+            cursor.execute(
+                f"GRANT USAGE ON PROCEDURE {results}.{procedure}(VARCHAR) TO ROLE {config.roles['writer']}"
+            )
+        for view in (RESULTS, RESULTS_V2):
+            cursor.execute(
+                f"GRANT SELECT ON VIEW {results}.{view} TO ROLE {config.roles['viewer']}"
+            )
     finally:
         cursor.execute(f"USE SCHEMA {fixture}")
 
@@ -553,24 +573,81 @@ def verify_result_store(cursor, config, report):
                 True,
             )
         )
-    rows = cursor.execute(
+    columns = (
         "SELECT RUN_STATUS, COMPLETE, TOOL_VERSION, TOOL_REVISION, DATA_REVISION, EXPECTATIONS_REVISION, "
         "BASELINE_POLICY_REVISION, POLICY_REVISION, CONTEXT_REVISION, PROFILE, TEST_ID, TEST_STATUS, DIAGNOSTIC, "
         "CONTEXT_VERIFIED, SECONDARY_ROLES_DISABLED, AGENT_ACTIVATED, REQUIRED_PROFILE_COUNT, "
-        "MISSING_PROFILE_COUNT, REQUIRED_TEST_COUNT, FINISHED_TEST_COUNT, PROFILE_REPORTED "
-        f"FROM {config.scope('results')}.{RESULTS} WHERE RUN_ID = ? AND ATTEMPT = ? ORDER BY PROFILE, TEST_ID",
-        (report["run_id"], report["attempt"]),
+        "MISSING_PROFILE_COUNT, REQUIRED_TEST_COUNT, FINISHED_TEST_COUNT, PROFILE_REPORTED"
+    )
+    timing_columns = (
+        f", SCHEMA_VERSION, TO_CHAR(ATTEMPT_STARTED_AT, '{UTC_FORMAT}'), "
+        f"TO_CHAR(ATTEMPT_FINISHED_AT, '{UTC_FORMAT}'), TO_CHAR(FIRST_IMPORTED_AT, '{UTC_FORMAT}'), "
+        "PYTHON_VERSION, CONNECTOR_VERSION, SNOWFLAKE_VERSION"
+    )
+    condition = "WHERE RUN_ID = ? AND ATTEMPT = ? ORDER BY PROFILE, TEST_ID"
+    scope = config.scope("results")
+    identity = (report["run_id"], report["attempt"])
+    expected.sort(key=lambda row: (row[9], row[10]))
+    legacy = cursor.execute(
+        f"{columns} FROM {scope}.{RESULTS} {condition}", identity
+    ).fetchall()
+    require(legacy == expected, "Legacy result readback differs")
+    rows = cursor.execute(
+        f"{columns}{timing_columns} FROM {scope}.{RESULTS_V2} {condition}", identity
     ).fetchall()
     require(
-        rows == sorted(expected, key=lambda row: (row[9], row[10])),
+        [row[:-7] for row in rows] == expected,
         "Result readback differs from the archived report",
     )
-    return len(rows)
+    version = report["schema_version"]
+    imported = rows[0][-4]
+    require(
+        valid_timestamp(imported) if version == 2 else imported is None,
+        "The first import time does not match the stored report version",
+    )
+    for source, row in zip(
+        sorted(report["results"], key=lambda item: (item["profile"], item["test_id"])),
+        rows,
+        strict=True,
+    ):
+        runtime = source.get("runtime") or {}
+        require(
+            row[-7:]
+            == (
+                version,
+                report.get("started_at"),
+                report.get("finished_at"),
+                imported,
+                runtime.get("python"),
+                runtime.get("connector"),
+                runtime.get("snowflake"),
+            ),
+            "Stored timestamps or runtime versions differ",
+        )
+    return len(rows), imported
+
+
+def current_utc(cursor):
+    (value,) = cursor.execute(f"SELECT TO_CHAR(SYSDATE(), '{UTC_FORMAT}')").fetchone()
+    require(valid_timestamp(value), "Missing Snowflake UTC timestamp")
+    return value
+
+
+def verify_result_permissions(cursor, config, *, writer):
+    from snowflake.connector.errors import Error
+
+    scope = config.scope("results")
+    denied(cursor, f"SELECT 1 FROM {scope}.RUN_REPORT_ARTIFACTS_V1 WHERE 1=0", Error)
+    if writer:
+        denied(cursor, f"SELECT 1 FROM {scope}.{RESULTS_V2} WHERE 1=0", Error)
+    else:
+        denied(cursor, f"CALL {scope}.{IMPORT_V2}(?)", Error, ("{}",))
 
 
 def store_report(cursor, config, report):
     payload = json.dumps(report, ensure_ascii=True, separators=(",", ":"))
+    procedure = IMPORT_V2 if report["schema_version"] == 2 else IMPORT
     response = cursor.execute(
-        f"CALL {config.scope('results')}.{IMPORT}(?)", (payload,)
+        f"CALL {config.scope('results')}.{procedure}(?)", (payload,)
     ).fetchone()
     require(response == ("ACCEPTED",), "Result store rejected the report")

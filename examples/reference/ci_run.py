@@ -16,7 +16,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from accessdiff.profiles import ACCOUNT, validate_profiles
-from accessdiff.report import DEVIATION_MESSAGES, TOOL_REVISION, CaseResult, RunReport
+from accessdiff.report import (
+    DEVIATION_MESSAGES,
+    TOOL_REVISION,
+    CaseResult,
+    RunReport,
+    valid_runtime,
+    valid_timestamp,
+)
 from accessdiff.runner import EXIT_CODES, run
 from accessdiff.session import github_id_token, github_oidc_audience, verify_context
 from accessdiff.suite import load_suite
@@ -128,7 +135,7 @@ def unique_object(pairs):
     return result
 
 
-def read_case(item):
+def read_case(item, report_version=1):
     status, diagnostic, context = item["status"], item["diagnostic"], item["context"]
     agent = None
     if context is not None:
@@ -153,8 +160,16 @@ def read_case(item):
         )
     else:
         valid = False
-    result = CaseResult(status, diagnostic, agent)
-    if not valid or item != result.summary(
+    runtime = None
+    if report_version == 2:
+        runtime = item.get("runtime")
+        if (runtime is None) != (context is None) or (
+            runtime is not None and not valid_runtime(runtime)
+        ):
+            raise ValueError("Invalid verified runtime")
+    result = CaseResult(status, diagnostic, agent, runtime=runtime)
+    summary = result.summary_v2 if report_version == 2 else result.summary
+    if not valid or item != summary(
         item["test_id"], item["profile"], include_query_ids=False
     ):
         raise ValueError("Unexpected report fields or outcome")
@@ -171,6 +186,7 @@ def read_report(expected):
     try:
         if (
             type(report["schema_version"]) is not int
+            or report["schema_version"] != expected.report_version
             or type(report["attempt"]) is not int
         ):
             raise ValueError("Invalid report version or attempt")
@@ -185,7 +201,7 @@ def read_report(expected):
             key = (case["test_id"], case["profile"])
             if key not in expected.results or key in results:
                 raise ValueError("Unknown or repeated test identity")
-            result = read_case(case)
+            result = read_case(case, expected.report_version)
             if result.agent_activated is not None and result.agent_activated != (
                 check_phase.IDENTITIES[key[1]][1] == "SERVICE_AGENT"
             ):
@@ -203,6 +219,25 @@ def read_report(expected):
             results[key] = result
         if results.keys() != expected.results.keys():
             raise ValueError("Incomplete test manifest")
+        if expected.report_version == 2:
+            started, finished = report["started_at"], report["finished_at"]
+            if (
+                (started is not None and not valid_timestamp(started))
+                or (
+                    finished is not None
+                    and (
+                        not valid_timestamp(finished)
+                        or started is None
+                        or finished < started
+                    )
+                )
+                or (
+                    started is None
+                    and any(result.status != "NOT_RUN" for result in results.values())
+                )
+            ):
+                raise ValueError("Invalid attempt timestamps")
+            expected.started_at, expected.finished_at = started, finished
         expected.results = {key: results[key] for key in expected.results}
         expected.run_error = report["run_error"]
         # Compare closed provenance and manifest fields as well as the derived outcome.
@@ -242,6 +277,7 @@ def assemble(invocation, incoming, destination, *, prefix="acd8"):
     combined = invocation.report(destination)
     profile_states = {}
     errors = set()
+    start_times, finish_times = [], []
     for profile in sorted({profile for _, profile in combined.results}):
         directory = incoming / f"{prefix}-profile-{profile}-{invocation.attempt}"
         try:
@@ -263,10 +299,18 @@ def assemble(invocation, incoming, destination, *, prefix="acd8"):
         combined.results.update(
             (key, result) for key, result in shard.results.items() if key[1] == profile
         )
+        if shard.started_at is not None:
+            start_times.append(shard.started_at)
+        if shard.finished_at is not None:
+            finish_times.append(shard.finished_at)
     combined.run_error = next(
         (error for error in ("CONFIGURATION_ERROR", "INTERRUPTED") if error in errors),
         None,
     )
+    if combined.report_version == 2:
+        combined.started_at = min(start_times, default=None)
+        if len(finish_times) == len(profile_states):
+            combined.finished_at = max(finish_times, default=None)
     if not combined.write():
         raise OSError("Could not save final report")
     return combined.summary(), profile_states
