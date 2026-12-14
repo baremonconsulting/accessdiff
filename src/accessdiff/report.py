@@ -4,6 +4,7 @@ import json
 import os
 import re
 import sys
+from collections.abc import Set
 from contextlib import suppress
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
@@ -23,7 +24,7 @@ DEVIATION_MESSAGES = {
 }
 
 
-def complete_status(statuses: set[str]) -> str:
+def complete_status(statuses: Set[str]) -> str:
     """Choose the top-level status of a nonempty set of terminal results."""
     return next(outcome for outcome in ("ERROR", "FAIL", "PASS") if outcome in statuses)
 
@@ -74,6 +75,7 @@ class RunReport:
         self.path = path
         self.run_id = run_id
         self.attempt = attempt
+        self.tool_version: str | None
         try:
             self.tool_version = version("accessdiff")
         except PackageNotFoundError:

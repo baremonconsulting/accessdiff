@@ -13,7 +13,8 @@ from pathlib import Path
 import yaml
 
 from accessdiff.cli import validate_profiles
-from accessdiff.pilot import CONTEXT_SQL, ContextError, github_id_token, verify_context
+from accessdiff.pilot import CONTEXT_SQL as CONTEXT_SQL
+from accessdiff.pilot import ContextError, github_id_token, verify_context
 
 FIXTURE = Path(__file__).resolve().parent
 SCOPE = {

@@ -121,7 +121,7 @@ def load_suite(path: Path) -> Suite:
 
     cases = []
     identifiers = set()
-    queries = {}
+    queries: dict[Path, str] = {}
     for test in document["tests"]:
         if not exact_mapping(test, {"id", "profile", "query", "expect"}):
             raise SuiteError("each test needs an ID, profile, query and expectation")

@@ -5,17 +5,31 @@ For security reports, use the [private reporting instructions](SECURITY.md).
 
 ## Develop locally
 
-Use Python 3.12 with `venv` and `pip` from the repository root.
-Tests use the bundled fixtures.
+Public CI checks Python 3.12 and 3.13 with bundled synthetic fixtures.
+From the repository root, create a virtual environment using either version.
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install .
-python -m pip install --only-binary=:all: --require-hashes -r tests/requirements-reference.txt
+python -m pip install --only-binary=:all: --require-hashes \
+  -r tests/requirements-reference.txt -r tests/requirements-quality.txt
+python -m pip install --no-index --no-build-isolation --no-deps .
+python -m ruff format --check
+python -m ruff check
+python -m mypy
+python -m coverage run -m unittest discover -s tests -v
+python -m coverage report
 accessdiff check-profiles examples/profiles.toml
-python -m unittest discover -s tests -v
+dist_dir="$(mktemp -d)"
+python -m build --no-isolation --outdir "$dist_dir"
+python tests/check_public_artifacts.py "$dist_dir"
 ```
+
+The coverage gate includes branches and starts at 85.80%, based on 85.81%
+measured on both Python versions. The distribution check verifies the wheel
+and source archive, installs the wheel in a fresh environment, and validates
+the bundled reports against the V1 schema. Use the command in the quality
+requirements file to regenerate its lock when changing tooling dependencies.
 
 For changes to the report comparison or demo, follow the
 [offline Streamlit instructions](examples/streamlit/README.md). Live

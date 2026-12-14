@@ -13,9 +13,8 @@ Try the [offline Streamlit demo](examples/streamlit/README.md) to compare
 bundled synthetic reports. The demo runs from source on Python 3.11 or 3.12
 and requires no Snowflake account.
 
-Install the CLI from source using Python 3.12 with `venv` and `pip` available.
-The commands below validate the
-bundled profile file locally.
+Public CI tests the CLI on Python 3.12 and 3.13. Install it from source with
+`venv` and `pip` to validate the bundled profile file locally.
 
 ```bash
 git clone https://github.com/baremonconsulting/accessdiff.git
