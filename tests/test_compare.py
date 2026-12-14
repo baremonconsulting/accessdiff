@@ -1,4 +1,4 @@
-"""Contract and edge cases for comparing sanitized V1 reports."""
+"""Contract and edge cases for comparing sanitized reports."""
 
 import json
 import unittest
@@ -6,7 +6,13 @@ from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from accessdiff.compare import CaseOutcome, Change, compare_runs, read_report_v1
+from accessdiff.compare import (
+    CaseOutcome,
+    Change,
+    compare_runs,
+    read_report,
+    read_report_v1,
+)
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples" / "reports"
 AGENT_KEY = ("a_agent", "a_agent_tickets")
@@ -14,14 +20,15 @@ SERVICE_KEY = ("a_service", "a_service_tickets")
 CONTROL_KEY = ("b_service", "b_service_tickets")
 
 
-def example(name):
-    return read_report_v1(EXAMPLES / f"{name}.json")
-
-
 class ComparisonTests(unittest.TestCase):
+    report_directory = EXAMPLES
+
+    def example(self, name):
+        return read_report(self.report_directory / f"{name}.json")
+
     def setUp(self):
-        self.baseline = example("pass")
-        self.regression = example("fail")
+        self.baseline = self.example("pass")
+        self.regression = self.example("fail")
 
     def test_pairs_by_profile_and_test_and_allows_different_policy(self):
         candidate = replace(
@@ -72,7 +79,7 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(result.differences, ("Profile context revision is unknown.",))
 
     def test_missing_results_do_not_count_as_regressions(self):
-        incomplete = example("incomplete")
+        incomplete = self.example("incomplete")
         result = compare_runs(self.baseline, incomplete)
         self.assertEqual(incomplete.missing_profiles, ("a_service", "b_service"))
         self.assertEqual(result.differences, ())
@@ -91,12 +98,18 @@ class ComparisonTests(unittest.TestCase):
         self.assertIn("The planned test sets differ.", result.differences)
         self.assertEqual(
             [row.change for row in result.rows],
-            [Change.INCOMPARABLE, Change.INCOMPARABLE, Change.INCOMPLETE],
+            [Change.INCOMPARABLE, Change.INCOMPARABLE, Change.COVERAGE],
         )
         self.assertIsNone(result.rows[-1].candidate)
+        self.assertIn("candidate manifest", result.rows[-1].reason)
+        reversed_result = compare_runs(
+            replace(self.regression, outcomes=outcomes), self.baseline
+        )
+        self.assertEqual(reversed_result.rows[-1].change, Change.COVERAGE)
+        self.assertIn("baseline manifest", reversed_result.rows[-1].reason)
 
     def test_query_and_context_errors_are_not_measured_failures(self):
-        operational_error = example("error")
+        operational_error = self.example("error")
         result = compare_runs(self.baseline, operational_error)
         self.assertEqual(result.rows[0].change, Change.ERROR)
         self.assertEqual(result.rows[0].candidate.diagnostic, "QUERY_ERROR")
@@ -116,6 +129,34 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(still_failing.rows[0].change, Change.STILL_FAILING)
         self.assertEqual(fixed.rows[0].change, Change.FIXED)
         self.assertEqual(fixed.rows[-1].change, Change.UNCHANGED)
+
+
+class ComparisonV2Tests(ComparisonTests):
+    report_directory = EXAMPLES / "v2"
+
+    def test_reads_attempt_times_and_compares_legacy_reports(self):
+        historical = read_report_v1(EXAMPLES / "pass.json")
+        self.assertEqual(historical.schema_version, 1)
+        self.assertIsNone(historical.started_at)
+        self.assertIsNone(historical.finished_at)
+        self.assertEqual(self.baseline.schema_version, 2)
+        self.assertEqual(self.baseline.started_at, "2026-01-02T03:04:05.000000Z")
+        self.assertEqual(self.baseline.finished_at, "2026-01-02T03:04:06.000000Z")
+        self.assertEqual(
+            compare_runs(historical, self.regression),
+            compare_runs(self.baseline, self.regression),
+        )
+
+    def test_masking_only_affects_the_agent(self):
+        comparison = compare_runs(self.baseline, self.example("mask-loss"))
+        self.assertEqual(comparison.differences, ())
+        self.assertEqual(
+            [row.change for row in comparison.rows],
+            [Change.REGRESSION, Change.UNCHANGED, Change.UNCHANGED],
+        )
+        self.assertEqual(
+            comparison.rows[0].candidate.diagnostic, "CONTACT_VALUE_MISMATCH"
+        )
 
 
 class ReportV1Tests(unittest.TestCase):
@@ -182,6 +223,47 @@ class ReportV1Tests(unittest.TestCase):
         self.assertEqual(report.run_error, "CONFIGURATION_ERROR")
         self.assertEqual(report.outcomes, {})
         self.assertEqual(report.missing_profiles, ())
+
+
+class ReportV2Tests(unittest.TestCase):
+    def setUp(self):
+        work = TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.path = Path(work.name) / "report.json"
+        self.doc = json.loads((EXAMPLES / "v2/pass.json").read_bytes())
+
+    def read_doc(self):
+        self.path.write_text(json.dumps(self.doc), encoding="utf-8")
+        return read_report(self.path)
+
+    def test_attempt_timestamps_follow_v2_contract(self):
+        for value in (None, "2026-02-31T03:04:05.000000Z", self.doc["finished_at"]):
+            with self.subTest(value=value):
+                original = self.doc["started_at"]
+                self.doc["started_at"] = value
+                self.doc["finished_at"] = "2026-01-02T03:04:05.500000Z"
+                with self.assertRaisesRegex(ValueError, "Invalid attempt timestamps"):
+                    self.read_doc()
+                self.doc["started_at"] = original
+        self.doc["finished_at"] = None
+        self.assertIsNone(self.read_doc().finished_at)
+
+    def test_runtime_changes_are_validated_without_changing_comparability(self):
+        original = self.read_doc()
+        row = self.doc["results"][0]
+        row["runtime"].update(connector=None, python="3.13.18")
+        self.assertEqual(
+            compare_runs(original, self.read_doc()), compare_runs(original, original)
+        )
+        for runtime in (
+            None,
+            {"python": "3.13.18"},
+            {**row["runtime"], "snowflake": "invalid"},
+        ):
+            with self.subTest(runtime=runtime):
+                row["runtime"] = runtime
+                with self.assertRaisesRegex(ValueError, "Invalid verified runtime"):
+                    self.read_doc()
 
 
 if __name__ == "__main__":

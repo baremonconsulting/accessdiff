@@ -125,6 +125,35 @@ report marks the full suite `INCOMPLETE`. Use the
 from independently scheduled jobs. Optionally add a `--query-tag` for private
 Snowflake evidence. Query IDs belong in restricted storage.
 
+## Compare two reports
+
+Run `accessdiff diff` with sanitized JSON reports from two attempts. The command
+accepts V1 and V2 reports, including a V1 baseline and a V2 candidate. The
+[offline Streamlit demo](../examples/streamlit/README.md) uses the same
+comparison function.
+
+```bash
+accessdiff diff examples/reports/v2/pass.json examples/reports/v2/fail.json
+accessdiff diff examples/reports/v2/pass.json examples/reports/v2/fail.json --format json
+```
+
+The comparison pairs results by profile and test ID. Comparability requires
+matching data, expectation, and profile context revisions and matching verified
+agent flags for each measured result. The output shows each policy revision, so
+the policy under test can change. A test absent from one manifest is a coverage
+change. A planned test with `NOT_RUN` is incomplete. Execution errors have their
+own outcome.
+
+The JSON output contains `baseline` and `candidate` attempt summaries,
+`differences` with reasons for incompatible inputs, and `rows` with the paired
+test results, change labels, and reasons. A V1 attempt has null time fields.
+
+| Exit status | Outcome |
+| --- | --- |
+| `0` | All tests are comparable and each comparison is unchanged, fixed, or still failing. |
+| `1` | All tests are comparable and at least one test regressed. |
+| `2` | Input is invalid or an execution error, incomplete attempt, coverage change, or incompatible input prevents a full comparison. Valid inputs still produce the requested output. |
+
 ## Use the Python API
 
 Load a suite and validate its run settings in Python without establishing a
@@ -151,3 +180,7 @@ roles, checks the session against its profile and returns the server version.
 Use `accessdiff.runner.run_case` to execute an expectation on the verified
 session. It returns a sanitized outcome and accepts a control profile for
 ambiguous access errors.
+
+Use `accessdiff.compare.read_report` and `accessdiff.compare.compare_runs` for
+offline comparison. The comparison module uses the standard library and runs
+from source on Python 3.11 and 3.12.

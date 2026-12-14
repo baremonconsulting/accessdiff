@@ -1,4 +1,4 @@
-"""Compare sanitized AccessDiff V1 reports in either a CLI or a viewer."""
+"""Compare sanitized AccessDiff reports in either a CLI or a viewer."""
 
 import json
 import re
@@ -15,8 +15,12 @@ from accessdiff.report import (
     TOOL_REVISION,
     TOOL_VERSION,
     CaseSummary,
+    CaseSummaryV2,
     RunSummary,
+    RunSummaryV2,
     complete_status,
+    valid_runtime,
+    valid_timestamp,
 )
 
 CaseStatus = Literal["PASS", "FAIL", "ERROR", "NOT_RUN"]
@@ -36,7 +40,7 @@ class CaseOutcome:
 
 
 @dataclass(frozen=True)
-class ReportV1:
+class ComparisonReport:
     run_id: str
     attempt: int
     status: RunStatus
@@ -47,6 +51,9 @@ class ReportV1:
     context_revision: str | None
     required_profiles: frozenset[str]
     outcomes: Mapping[tuple[str, str], CaseOutcome]
+    schema_version: int = 1
+    started_at: str | None = None
+    finished_at: str | None = None
 
     @property
     def missing_profiles(self) -> tuple[str, ...]:
@@ -59,6 +66,10 @@ class ReportV1:
         return tuple(sorted(self.required_profiles - reported))
 
 
+# Keep the original name available to callers of read_report_v1.
+ReportV1 = ComparisonReport
+
+
 class Change(StrEnum):
     REGRESSION = "Regression"
     FIXED = "Fixed"
@@ -66,6 +77,7 @@ class Change(StrEnum):
     STILL_FAILING = "Still failing"
     ERROR = "Execution error"
     INCOMPLETE = "Incomplete"
+    COVERAGE = "Coverage change"
     INCOMPARABLE = "Incomparable"
 
 
@@ -85,21 +97,33 @@ class Comparison:
     differences: tuple[str, ...]
 
 
-def _read_outcome(item: dict) -> CaseOutcome:
-    if item.keys() != CaseSummary.__required_keys__:
+def _read_outcome(item: dict, version: int) -> CaseOutcome:
+    expected = (
+        CaseSummary.__required_keys__
+        if version == 1
+        else CaseSummaryV2.__required_keys__
+    )
+    if item.keys() != expected:
         raise ValueError("Unexpected test outcome fields.")
     context = item["context"]
     agent = None
     if context is not None:
-        agent = context["agent_activated"]
         if (
-            context.keys()
+            not isinstance(context, dict)
+            or context.keys()
             != {"verified", "secondary_roles_disabled", "agent_activated"}
             or context["verified"] is not True
             or context["secondary_roles_disabled"] is not True
-            or type(agent) is not bool
+            or type(context["agent_activated"]) is not bool
         ):
             raise ValueError("Invalid verified session context.")
+        agent = context["agent_activated"]
+    if version == 2:
+        runtime = item["runtime"]
+        if (runtime is None) != (context is None) or (
+            runtime is not None and not valid_runtime(runtime)
+        ):
+            raise ValueError("Invalid verified runtime.")
 
     status, diagnostic = item["status"], item["diagnostic"]
     match status:
@@ -125,11 +149,20 @@ def _read_outcome(item: dict) -> CaseOutcome:
     return CaseOutcome(status, diagnostic, agent)
 
 
-def _read_summary(report: dict) -> ReportV1:
+def _read_summary(report: dict, expected_version: int | None) -> ComparisonReport:
     version = report["schema_version"]
-    if type(version) is not int or version != 1 or report["visibility"] != "sanitized":
-        raise ValueError("Expected a sanitized AccessDiff V1 report.")
-    if report.keys() != RunSummary.__required_keys__:
+    if (
+        type(version) is not int
+        or version not in (1, 2)
+        or expected_version not in (None, version)
+        or report["visibility"] != "sanitized"
+    ):
+        versions = "V1" if expected_version == 1 else "V1 or V2"
+        raise ValueError(f"Expected a sanitized AccessDiff {versions} report.")
+    expected = (
+        RunSummary.__required_keys__ if version == 1 else RunSummaryV2.__required_keys__
+    )
+    if report.keys() != expected:
         raise ValueError("Unexpected report fields.")
     run_id, attempt = report["run_id"], report["attempt"]
     if (
@@ -186,7 +219,7 @@ def _read_summary(report: dict) -> ReportV1:
             or key in outcomes
         ):
             raise ValueError("Invalid or repeated test identity.")
-        outcome = _read_outcome(item)
+        outcome = _read_outcome(item, version)
         if selected not in (None, profile) and outcome.status != "NOT_RUN":
             raise ValueError("Test ran outside the selected profile.")
         outcomes[key] = outcome
@@ -214,7 +247,22 @@ def _read_summary(report: dict) -> ReportV1:
     ):
         raise ValueError("Interrupted test requires an interrupted run.")
 
-    return ReportV1(
+    started_at, finished_at = report.get("started_at"), report.get("finished_at")
+    if (
+        (started_at is not None and not valid_timestamp(started_at))
+        or (
+            finished_at is not None
+            and (
+                not valid_timestamp(finished_at)
+                or started_at is None
+                or finished_at < started_at
+            )
+        )
+        or (version == 2 and started_at is None and states - {"NOT_RUN"})
+    ):
+        raise ValueError("Invalid attempt timestamps.")
+
+    return ComparisonReport(
         run_id,
         attempt,
         status,
@@ -225,6 +273,9 @@ def _read_summary(report: dict) -> ReportV1:
         revisions["context"],
         required_profiles,
         outcomes,
+        schema_version=version,
+        started_at=started_at,
+        finished_at=finished_at,
     )
 
 
@@ -235,14 +286,15 @@ def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return result
 
 
-def read_report_v1(path: Path) -> ReportV1:
-    """Load comparison fields only. V1 contains no attempt timestamp."""
+def _read_file(path: Path, expected_version: int | None) -> ComparisonReport:
     try:
         with path.open(encoding="utf-8") as source:
             text = source.read(1024 * 1024 + 1)
         if len(text) > 1024 * 1024:
             raise ValueError("Report exceeds the size limit.")
-        return _read_summary(json.loads(text, object_pairs_hook=_unique_object))
+        return _read_summary(
+            json.loads(text, object_pairs_hook=_unique_object), expected_version
+        )
     except (
         KeyError,
         TypeError,
@@ -253,7 +305,19 @@ def read_report_v1(path: Path) -> ReportV1:
         raise ValueError("Malformed AccessDiff report.") from error
 
 
-def _differences(baseline: ReportV1, candidate: ReportV1) -> tuple[str, ...]:
+def read_report(path: Path) -> ComparisonReport:
+    """Load the comparison fields of a sanitized V1 or V2 report."""
+    return _read_file(path, None)
+
+
+def read_report_v1(path: Path) -> ReportV1:
+    """Load the comparison fields of a sanitized V1 report."""
+    return _read_file(path, 1)
+
+
+def _differences(
+    baseline: ComparisonReport, candidate: ComparisonReport
+) -> tuple[str, ...]:
     reasons = []
     for field, before, after in (
         ("Data", baseline.data_revision, candidate.data_revision),
@@ -280,11 +344,13 @@ def _describe(
     after: CaseOutcome | None,
     differences: tuple[str, ...],
 ) -> tuple[Change, str]:
-    if any(
-        outcome is not None and outcome.status == "ERROR" for outcome in (before, after)
-    ):
+    if before is None:
+        return Change.COVERAGE, "This test is absent from the baseline manifest."
+    if after is None:
+        return Change.COVERAGE, "This test is absent from the candidate manifest."
+    if "ERROR" in (before.status, after.status):
         return Change.ERROR, "At least one execution did not produce a measured result."
-    if before is None or after is None or "NOT_RUN" in (before.status, after.status):
+    if "NOT_RUN" in (before.status, after.status):
         return Change.INCOMPLETE, "At least one attempt has no result for this test."
     if before.agent_activated is None or after.agent_activated is None:
         return (
@@ -310,7 +376,7 @@ def _describe(
     return Change.UNCHANGED, "Both attempts met the expectation."
 
 
-def compare_runs(baseline: ReportV1, candidate: ReportV1) -> Comparison:
+def compare_runs(baseline: ComparisonReport, candidate: ComparisonReport) -> Comparison:
     """Pair results by profile and test ID. Allow a policy revision change."""
     differences = _differences(baseline, candidate)
     rows = []

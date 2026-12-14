@@ -7,7 +7,7 @@ from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from accessdiff.compare import read_report_v1
+from accessdiff.compare import read_report
 from accessdiff.report import RunReport
 from accessdiff.suite import load_suite
 from check_public_artifacts import report_validator
@@ -66,25 +66,22 @@ class ReportContractTests(unittest.TestCase):
                     self.assertEqual(
                         ci_run.read_report(expected).summary(), case.report
                     )
-                    if case.version == 1:
-                        report = read_report_v1(self.path)
-                        self.assertEqual(report.status, case.report["status"])
-                        self.assertEqual(
-                            {
-                                key: value.status
-                                for key, value in report.outcomes.items()
-                            },
-                            {
-                                (row["profile"], row["test_id"]): row["status"]
-                                for row in case.report["results"]
-                            },
-                        )
+                    report = read_report(self.path)
+                    self.assertEqual(report.status, case.report["status"])
+                    self.assertEqual(report.started_at, case.report.get("started_at"))
+                    self.assertEqual(report.finished_at, case.report.get("finished_at"))
+                    self.assertEqual(
+                        {key: value.status for key, value in report.outcomes.items()},
+                        {
+                            (row["profile"], row["test_id"]): row["status"]
+                            for row in case.report["results"]
+                        },
+                    )
                 else:
                     with self.assertRaises(ValueError):
                         ci_run.read_report(expected)
-                    if case.version == 1:
-                        with self.assertRaises(ValueError):
-                            read_report_v1(self.path)
+                    with self.assertRaises(ValueError):
+                        read_report(self.path)
 
     def test_readers_accept_a_reordered_manifest(self):
         for case in scoped_examples("reordered"):
@@ -99,8 +96,7 @@ class ReportContractTests(unittest.TestCase):
                     ci_run.read_report(authorized_report(self.path, case)).summary(),
                     case.report,
                 )
-                if case.version == 1:
-                    self.assertEqual(read_report_v1(self.path).status, "PASS")
+                self.assertEqual(read_report(self.path).status, "PASS")
 
     def test_invalid_inputs_create_neither_receipts_nor_results(self):
         connection = sqlite3.connect(":memory:")

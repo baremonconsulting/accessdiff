@@ -1,13 +1,23 @@
 """Command-line entry points for AccessDiff."""
 
 import argparse
+import json
 import sys
 import tomllib
+from dataclasses import asdict
 from pathlib import Path
 from uuid import uuid4
 
 import yaml
 
+from accessdiff.compare import (
+    RUN_ERRORS,
+    Change,
+    Comparison,
+    ComparisonReport,
+    compare_runs,
+    read_report,
+)
 from accessdiff.profiles import count_profiles
 from accessdiff.report import LABEL, MAX_ATTEMPT, TOOL_REVISION, RunReport, tool_version
 from accessdiff.runner import run, validate_run
@@ -111,6 +121,88 @@ def validate_configuration(args: argparse.Namespace) -> int:
     return 0
 
 
+def _attempt_details(report: ComparisonReport) -> dict[str, object]:
+    return {
+        "run_id": report.run_id,
+        "attempt": report.attempt,
+        "schema_version": report.schema_version,
+        "status": report.status,
+        "run_error": report.run_error,
+        "started_at": report.started_at,
+        "finished_at": report.finished_at,
+        "data_revision": report.data_revision,
+        "expectations_revision": report.expectations_revision,
+        "context_revision": report.context_revision,
+        "policy_revision": report.policy_revision,
+        "missing_profiles": report.missing_profiles,
+    }
+
+
+def _print_comparison(
+    baseline: ComparisonReport, candidate: ComparisonReport, result: Comparison
+) -> None:
+    for label, report in (("Baseline", baseline), ("Candidate", candidate)):
+        print(f"{label} {report.run_id} · attempt {report.attempt} · {report.status}")
+        print(
+            f"  Policy {report.policy_revision or 'unknown'}"
+            f" · UTC start {report.started_at or 'unknown'}"
+        )
+        if report.missing_profiles:
+            print("  Missing profiles: " + ", ".join(report.missing_profiles))
+        if report.run_error:
+            print(f"  {RUN_ERRORS[report.run_error]}")
+    for reason in result.differences:
+        print(f"Incomparable — {reason}")
+    if not result.rows:
+        print("Neither attempt has a planned test to compare.")
+    for row in result.rows:
+        outcomes = []
+        for outcome in (row.baseline, row.candidate):
+            text: str = outcome.status if outcome is not None else "MISSING"
+            if outcome is not None and outcome.diagnostic:
+                text += f" ({outcome.diagnostic})"
+            outcomes.append(text)
+        print(f"{row.profile} / {row.test_id} · {row.change} · {' -> '.join(outcomes)}")
+        print(f"  {row.reason}")
+
+
+def diff_reports(args: argparse.Namespace) -> int:
+    reports = []
+    for label, path in (("baseline", args.baseline), ("candidate", args.candidate)):
+        try:
+            reports.append(read_report(path))
+        except OSError:
+            print(f"Could not read the {label} report.", file=sys.stderr)
+            return 2
+        except ValueError as error:
+            print(f"Invalid {label} report. {error}", file=sys.stderr)
+            return 2
+
+    baseline, candidate = reports
+    result = compare_runs(baseline, candidate)
+    if args.format == "json":
+        print(
+            json.dumps(
+                {
+                    "baseline": _attempt_details(baseline),
+                    "candidate": _attempt_details(candidate),
+                    "differences": result.differences,
+                    "rows": [asdict(row) for row in result.rows],
+                },
+                indent=2,
+            )
+        )
+    else:
+        _print_comparison(baseline, candidate, result)
+    if (
+        result.differences
+        or any(report.status not in ("PASS", "FAIL") for report in reports)
+        or any(row.change is Change.INCOMPARABLE for row in result.rows)
+    ):
+        return 2
+    return int(any(row.change is Change.REGRESSION for row in result.rows))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="accessdiff")
     parser.add_argument(
@@ -151,6 +243,10 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="include query IDs in an internal report",
     )
+    diff = commands.add_parser("diff", help="compare two sanitized run reports locally")
+    diff.add_argument("baseline", type=Path, help="baseline JSON report")
+    diff.add_argument("candidate", type=Path, help="candidate JSON report")
+    diff.add_argument("--format", choices=("text", "json"), default="text")
     args = parser.parse_args(argv)
 
     if args.command == "test":
@@ -167,4 +263,6 @@ def main(argv: list[str] | None = None) -> int:
         )
     if args.command == "validate":
         return validate_configuration(args)
+    if args.command == "diff":
+        return diff_reports(args)
     return check_profiles(args.path)

@@ -18,4 +18,5 @@ include examples/results/sql/*.sql
 include examples/streamlit/README.md examples/streamlit/app.py
 include examples/streamlit/requirements.txt examples/streamlit/style.css
 include tests/check_public_artifacts.py tests/test_report_pipeline.py tests/requirements-*.txt tests/requirements-quality.in
+include tests/test_compare.py tests/test_diff_command.py
 include tests/streamlit/test_app.py
