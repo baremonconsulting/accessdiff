@@ -6,51 +6,17 @@ import tomllib
 from pathlib import Path
 from uuid import uuid4
 
-from accessdiff.report import LABEL, TOOL_REVISION, RunReport
+import yaml
 
-PROFILE_FIELDS = {
-    "account",
-    "user",
-    "user_type",
-    "role",
-    "warehouse",
-    "database",
-    "schema",
-}
-USER_TYPES = {"SERVICE", "SERVICE_AGENT"}
+from accessdiff.profiles import count_profiles
+from accessdiff.report import LABEL, TOOL_REVISION, RunReport, tool_version
+from accessdiff.runner import run, validate_run
+from accessdiff.suite import SuiteError, load_suite
 
 
-def validate_profiles(document: dict) -> dict[str, dict[str, str]]:
-    profiles = document.get("profiles")
-    if (
-        document.keys() != {"profiles"}
-        or not isinstance(profiles, dict)
-        or not profiles
-    ):
-        raise ValueError("Expected a non-empty profiles table.")
-
-    for profile in profiles.values():
-        if not isinstance(profile, dict) or profile.keys() != PROFILE_FIELDS:
-            raise ValueError(
-                "Each profile must supply exactly the documented connection fields."
-            )
-        if any(
-            not isinstance(value, str) or not value.strip()
-            for value in profile.values()
-        ):
-            raise ValueError("Profile fields must contain non-empty strings.")
-        if profile["user_type"] not in USER_TYPES:
-            raise ValueError("Profile user_type must be SERVICE or SERVICE_AGENT.")
-
-    return profiles
-
-
-def count_profiles(path: Path) -> int:
-    with path.open("rb") as stream:
-        return len(validate_profiles(tomllib.load(stream)))
-
-
-def prepare_report(parser, args) -> RunReport | None:
+def prepare_report(
+    parser: argparse.ArgumentParser, args: argparse.Namespace
+) -> RunReport | None:
     options = (
         args.run_id,
         args.attempt,
@@ -87,27 +53,78 @@ def prepare_report(parser, args) -> RunReport | None:
     )
 
 
+def add_run_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("suite", type=Path, help="path to a versioned YAML suite")
+    parser.add_argument(
+        "--profiles", type=Path, required=True, help="path to a TOML profile file"
+    )
+    parser.add_argument("--profile", help="select one profile, for isolated CI jobs")
+    parser.add_argument(
+        "--connections",
+        type=Path,
+        help="use separately configured Snowflake connections",
+    )
+    parser.add_argument(
+        "--query-tag", help="prefix for the Snowflake session query tag"
+    )
+
+
+def check_profiles(path: Path) -> int:
+    try:
+        count = count_profiles(path)
+    except OSError:
+        print("Could not read the profile file.", file=sys.stderr)
+        return 2
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError):
+        print("The profile file is not valid TOML.", file=sys.stderr)
+        return 2
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 2
+
+    print(f"Profile definitions checked locally: {count}")
+    return 0
+
+
+def validate_configuration(args: argparse.Namespace) -> int:
+    try:
+        suite = load_suite(args.suite)
+        plan = validate_run(
+            suite, args.profiles, args.profile, args.connections, args.query_tag
+        )
+    except SuiteError as error:
+        print(f"ERROR configuration — {error}", file=sys.stderr)
+        return 2
+    except (OSError, RuntimeError, ValueError, yaml.YAMLError):
+        print(
+            "ERROR configuration — could not read or validate the suite or profiles",
+            file=sys.stderr,
+        )
+        return 2
+    except KeyboardInterrupt:
+        print("ERROR validation interrupted", file=sys.stderr)
+        return 2
+    count = len({case.profile for case in plan.cases})
+    print(f"Suite configuration validated (tests={len(plan.cases)}, profiles={count}).")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="accessdiff")
+    parser.add_argument(
+        "--version", action="version", version=f"%(prog)s {tool_version() or 'unknown'}"
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     check = commands.add_parser(
         "check-profiles", help="check the shape of a profile file locally"
     )
     check.add_argument("path", type=Path, help="path to a TOML profile file")
+    validate = commands.add_parser(
+        "validate", help="validate a suite and its run configuration locally"
+    )
+    add_run_arguments(validate)
     test = commands.add_parser("test", help="run a versioned suite in Snowflake")
-    test.add_argument("suite", type=Path, help="path to a versioned YAML suite")
-    test.add_argument(
-        "--profiles", type=Path, required=True, help="path to a TOML profile file"
-    )
-    test.add_argument("--profile", help="run one profile's tests, for isolated CI jobs")
-    test.add_argument(
-        "--connections",
-        type=Path,
-        help="use separately configured Snowflake connections",
-    )
-    test.add_argument(
-        "--query-tag", help="tag the Snowflake session for internal evidence"
-    )
+    add_run_arguments(test)
     test.add_argument("--report", type=Path, help="write JSON to a new report file")
     test.add_argument(
         "--run-id", help="shared run identifier (default: a generated UUID)"
@@ -132,20 +149,6 @@ def main(argv: list[str] | None = None) -> int:
         report = prepare_report(test, args)
         if report is not None and not report.write():
             return 2
-        try:
-            from accessdiff.suite import run
-        except ModuleNotFoundError as error:
-            if error.name != "yaml":
-                raise
-            print(
-                "ERROR configuration — install accessdiff[test] to run a suite",
-                file=sys.stderr,
-            )
-            if report is not None:
-                report.run_error = "CONFIGURATION_ERROR"
-                report.write()
-            return 2
-
         return run(
             args.suite,
             args.profiles,
@@ -154,18 +157,6 @@ def main(argv: list[str] | None = None) -> int:
             args.query_tag,
             report=report,
         )
-
-    try:
-        count = count_profiles(args.path)
-    except OSError:
-        print("Could not read the profile file.", file=sys.stderr)
-        return 2
-    except (tomllib.TOMLDecodeError, UnicodeDecodeError):
-        print("The profile file is not valid TOML.", file=sys.stderr)
-        return 2
-    except ValueError as error:
-        print(error, file=sys.stderr)
-        return 2
-
-    print(f"Profile definitions checked locally: {count}")
-    return 0
+    if args.command == "validate":
+        return validate_configuration(args)
+    return check_profiles(args.path)

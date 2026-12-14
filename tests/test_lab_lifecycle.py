@@ -9,7 +9,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from accessdiff.pilot import CONTEXT_SQL
+from accessdiff.session import CONTEXT_SQL
 from accessdiff.suite import load_suite
 
 from examples.lab import database, run
@@ -205,7 +205,7 @@ class LabLifecycleTests(unittest.TestCase):
                 ]  # Same mismatch code, wrong missing ticket.
             connection, cursor = self.fake_reader(profile, rows)
             with (
-                patch("accessdiff.suite.connect_profile", return_value=connection),
+                patch("accessdiff.runner.connect_profile", return_value=connection),
                 patch.object(run, "metadata", return_value=RUNTIME),
             ):
                 if wrong:

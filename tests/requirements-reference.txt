@@ -1,4 +1,4 @@
-# YAML parser for synthetic reference tests. Hashes cover the CPython 3.12 and 3.13 wheels.
+# AccessDiff's YAML runtime dependency. Hashes cover the CPython 3.12 and 3.13 wheels.
 PyYAML==6.0.4 \
   --hash=sha256:1088ad740f50c13178dad16fbc2fa1f634c791d42c7009fdb390e38e5b90b788 \
   --hash=sha256:131d11bd9b60d705a6388366d77ed67850995a4d2be85fe149785a257c17e531 \

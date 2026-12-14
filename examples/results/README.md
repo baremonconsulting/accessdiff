@@ -109,7 +109,7 @@ tests execute the procedure's Python handler and the result reduction in
 SQLite with a Snowflake syntax adapter.
 
 For a live proof, install the live dependencies with
-`python -m pip install '.[test]'`. Provide the lab operator's named connection
+`python -m pip install '.[snowflake]'`. Provide the lab operator's named connection
 from a private Snowflake `connections.toml` outside the checkout. Select the
 existing approved lab account and assign the three test roles above to the
 operator. The verification uses separate primary-role sessions with secondary

@@ -1,5 +1,7 @@
 """Write versioned run summaries from allowlisted evidence."""
 
+from __future__ import annotations
+
 import json
 import os
 import re
@@ -10,6 +12,10 @@ from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from typing import TYPE_CHECKING, TypedDict
+
+if TYPE_CHECKING:
+    from accessdiff.suite import Suite
 
 LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 TOOL_REVISION = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
@@ -29,10 +35,41 @@ def complete_status(statuses: Set[str]) -> str:
     return next(outcome for outcome in ("ERROR", "FAIL", "PASS") if outcome in statuses)
 
 
-def query_id(value) -> str | None:
+def query_id(value: object) -> str | None:
     if isinstance(value, str) and QUERY_ID.fullmatch(value):
         return value.lower()
     return None
+
+
+def tool_version() -> str | None:
+    try:
+        return version("accessdiff")
+    except PackageNotFoundError:
+        return None
+
+
+class CaseSummary(TypedDict):
+    test_id: str
+    profile: str
+    status: str
+    diagnostic: str | None
+    context: dict[str, bool] | None
+    query_id: str | None
+
+
+class RunSummary(TypedDict):
+    schema_version: int
+    visibility: str
+    run_id: str
+    attempt: int
+    tool: dict[str, str | None]
+    revisions: dict[str, str | None]
+    required_profiles: list[str]
+    selected_profile: str | None
+    complete: bool
+    status: str
+    run_error: str | None
+    results: list[CaseSummary]
 
 
 @dataclass(frozen=True)
@@ -42,7 +79,9 @@ class CaseResult:
     agent_activated: bool | None = None
     query_id: str | None = None
 
-    def summary(self, test_id, profile, *, include_query_ids: bool) -> dict:
+    def summary(
+        self, test_id: str, profile: str, *, include_query_ids: bool
+    ) -> CaseSummary:
         context = None
         if self.agent_activated is not None:
             context = {
@@ -63,38 +102,34 @@ class CaseResult:
 class RunReport:
     def __init__(
         self,
-        path,
+        path: Path,
         *,
-        run_id,
-        attempt,
-        tool_revision,
-        policy_revision,
-        context_revision,
-        include_query_ids,
-    ):
+        run_id: str,
+        attempt: int,
+        tool_revision: str | None,
+        policy_revision: str | None,
+        context_revision: str | None,
+        include_query_ids: bool,
+    ) -> None:
         self.path = path
         self.run_id = run_id
         self.attempt = attempt
-        self.tool_version: str | None
-        try:
-            self.tool_version = version("accessdiff")
-        except PackageNotFoundError:
-            self.tool_version = None
+        self.tool_version = tool_version()
         self.tool_revision = tool_revision
         self.include_query_ids = include_query_ids
-        self.revisions = {
+        self.revisions: dict[str, str | None] = {
             "data": None,
             "expectations": None,
             "baseline_policy": None,
             "policy": policy_revision,
             "context": context_revision,
         }
-        self.selected_profile = None
+        self.selected_profile: str | None = None
         self.results: dict[tuple[str, str], CaseResult] = {}
-        self.run_error = None
+        self.run_error: str | None = None
         self._written = False
 
-    def plan(self, suite, selected):
+    def plan(self, suite: Suite, selected: str | None) -> None:
         self.revisions.update(suite.revisions)
         self.results = {
             (case.id, case.profile): CaseResult("NOT_RUN") for case in suite.cases
@@ -102,7 +137,7 @@ class RunReport:
         if any(profile == selected for _, profile in self.results):
             self.selected_profile = selected
 
-    def summary(self) -> dict:
+    def summary(self) -> RunSummary:
         statuses = {result.status for result in self.results.values()}
         complete = (
             self.run_error is None and bool(statuses) and "NOT_RUN" not in statuses

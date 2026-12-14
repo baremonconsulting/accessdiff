@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from io import StringIO
 from pathlib import Path
 
-from accessdiff.pilot import github_id_token, verify_context
-from accessdiff.suite import CONNECTION_FIELDS
+from accessdiff.profiles import CONNECTION_FIELDS
+from accessdiff.session import github_id_token, verify_context
 
 from examples.lab.config import (
     FOREIGN_TABLE,

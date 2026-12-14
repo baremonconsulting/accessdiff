@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-dependencies = []
+dependencies = ["PyYAML==6.0.4"]
 
 [project.urls]
 Homepage = "https://github.com/baremonconsulting/accessdiff"
@@ -19,13 +19,17 @@ Issues = "https://github.com/baremonconsulting/accessdiff/issues"
 Changelog = "https://github.com/baremonconsulting/accessdiff/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-test = ["PyYAML==6.0.4", "snowflake-connector-python==5.3.0"]
+snowflake = ["snowflake-connector-python==5.3.0"]
+test = ["accessdiff[snowflake]"]
 
 [project.scripts]
 accessdiff = "accessdiff.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+accessdiff = ["py.typed"]
 
 [tool.ruff]
 target-version = "py312"

@@ -60,11 +60,11 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python --version
           env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
-            python -m pip install .
+            python -m pip install --no-deps .
           env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
-            python -m pip install --only-binary=:all: --require-hashes -r tests/requirements-acd3.txt
+            python -m pip install --only-binary=:all: --require-hashes -r tests/requirements-acd3.txt -r tests/requirements-reference.txt
       - name: Verify the Snowflake session and ticket
         env:
           ACCESSDIFF_PILOT_PROFILE: ${{ matrix.profile }}
           ACCESSDIFF_PROFILE_TOML: ${{ secrets.ACCESSDIFF_PROFILE_TOML }}
-        run: python -m accessdiff.pilot
+        run: python -m examples.pilot

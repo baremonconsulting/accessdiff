@@ -15,10 +15,11 @@ from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from accessdiff.cli import validate_profiles
-from accessdiff.pilot import github_id_token, github_oidc_audience, verify_context
-from accessdiff.report import TOOL_REVISION, CaseResult, RunReport
-from accessdiff.suite import ACCOUNT, DEVIATION_MESSAGES, EXIT_CODES, load_suite, run
+from accessdiff.profiles import ACCOUNT, validate_profiles
+from accessdiff.report import DEVIATION_MESSAGES, TOOL_REVISION, CaseResult, RunReport
+from accessdiff.runner import EXIT_CODES, run
+from accessdiff.session import github_id_token, github_oidc_audience, verify_context
+from accessdiff.suite import load_suite
 
 from examples.reference import check_phase
 

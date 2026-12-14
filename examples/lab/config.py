@@ -6,7 +6,7 @@ import tomllib
 from dataclasses import asdict, dataclass
 from hashlib import sha256
 
-from accessdiff.pilot import github_oidc_audience
+from accessdiff.session import github_oidc_audience
 
 READER_TYPES = {
     "a_service": "SERVICE",

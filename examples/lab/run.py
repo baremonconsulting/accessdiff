@@ -8,7 +8,8 @@ from hashlib import sha256
 from importlib.metadata import version
 
 from accessdiff.report import RunReport
-from accessdiff.suite import EXIT_CODES, load_suite, run_case
+from accessdiff.runner import EXIT_CODES, run_case
+from accessdiff.suite import load_suite
 
 from examples.lab import database
 from examples.lab.config import Config, READER_TYPES, digest, match, require

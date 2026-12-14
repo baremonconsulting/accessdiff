@@ -12,7 +12,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from threading import Barrier
 
-from accessdiff.pilot import secondary_roles_disabled
+from accessdiff.session import secondary_roles_disabled
 
 SQL = Path(__file__).with_name("sql")
 REPORTS = Path(__file__).resolve().parents[1] / "reports"
