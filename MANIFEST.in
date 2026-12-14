@@ -6,7 +6,8 @@ include examples/profiles.toml
 include examples/pilot.py
 include examples/lab/*.py examples/lab/README.md examples/lab/config.example.toml
 include examples/reference/*.py examples/reference/README.md
-include examples/reference/expectations-v1.yaml examples/reference/queries/visible-tickets.sql
+include examples/reference/expectations-v1.yaml examples/reference/expectations-v2.yaml
+include examples/reference/controlled-regression-v1.yaml examples/reference/queries/visible-tickets.sql
 include examples/reference/sql/*.sql examples/reference/sql/policies/*.sql
 include examples/reports/error.json examples/reports/fail.json
 include examples/reports/incomparable.json examples/reports/incomplete.json examples/reports/pass.json

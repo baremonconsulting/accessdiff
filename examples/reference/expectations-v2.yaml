@@ -1,0 +1,37 @@
+schema_version: 2
+revisions:
+  data: data-v1
+  expectations: expectations-v2
+  baseline_policy: team-visibility-v1
+required_profiles: [a_service, a_agent, b_service]
+tests:
+  - id: a_service_tickets
+    profile: a_service
+    query: queries/visible-tickets.sql
+    expect:
+      kind: rows
+      columns: {TICKET_ID: string, CONTACT_VALUE: string}
+      key: [TICKET_ID]
+      rows:
+        - {TICKET_ID: A-001, CONTACT_VALUE: synthetic-a-one}
+        - {TICKET_ID: A-002, CONTACT_VALUE: synthetic-a-two}
+  - id: a_agent_tickets
+    profile: a_agent
+    query: queries/visible-tickets.sql
+    expect:
+      kind: rows
+      columns: {TICKET_ID: string, CONTACT_VALUE: string}
+      key: [TICKET_ID]
+      rows:
+        - {TICKET_ID: A-001, CONTACT_VALUE: "***MASKED***"}
+        - {TICKET_ID: A-002, CONTACT_VALUE: "***MASKED***"}
+  - id: b_service_tickets
+    profile: b_service
+    query: queries/visible-tickets.sql
+    expect:
+      kind: rows
+      columns: {TICKET_ID: string, CONTACT_VALUE: string}
+      key: [TICKET_ID]
+      rows:
+        - {TICKET_ID: B-001, CONTACT_VALUE: synthetic-b-one}
+        - {TICKET_ID: B-002, CONTACT_VALUE: synthetic-b-two}

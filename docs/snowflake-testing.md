@@ -25,7 +25,7 @@ run it with the base installation, `python -m pip install .`.
 
 ```bash
 private_dir="$HOME/.config/accessdiff"
-accessdiff validate examples/reference/expectations-v1.yaml \
+accessdiff validate examples/reference/expectations-v2.yaml \
   --profiles "$private_dir/profiles.toml" \
   --connections "$private_dir/connections.toml"
 ```
@@ -35,7 +35,7 @@ repository root.
 
 ```bash
 private_dir="$HOME/.config/accessdiff"
-accessdiff test examples/reference/expectations-v1.yaml \
+accessdiff test examples/reference/expectations-v2.yaml \
   --profiles "$private_dir/profiles.toml" \
   --connections "$private_dir/connections.toml" \
   --report "$private_dir/run-001.json"
@@ -50,21 +50,64 @@ The original upstream reference workflows use `ACCESSDIFF_PROFILE_TOML`.
 
 ## Write expectations
 
-A v1 suite declares `schema_version: 1`, data, expectations and baseline
-policy revisions, and a non-empty list of tests. Start from the
-[reference suite](../examples/reference/expectations-v1.yaml). Each test
-names a profile, a unique ID, a relative SQL file under the suite directory,
-and the exact row count, unique ticket IDs and contact value for each ID.
-Use lowercase letters, digits, underscores and hyphens in IDs and aliases
-and start with a letter or digit. When specified, `required_profiles` covers
-exactly the profiles used by the tests. The optional `controlled_regression`
-documents a planned fixture change. The comparison uses the versioned expected
-rows in every phase.
+A v2 suite declares data, expectations and baseline policy revisions and a
+non-empty list of tests. Use a reviewed `SELECT` or `WITH` statement in each
+relative SQL file. AccessDiff disables secondary roles, verifies the session
+context and runs the test query on the verified cursor.
 
-Use a reviewed `SELECT` or `WITH` statement returning ticket ID and contact
-in that order. AccessDiff validates the suite and profiles, disables secondary
-roles, verifies the session context, and runs the query on that same
-connection. Results compare exact values, including the masking string.
+```yaml
+schema_version: 2
+revisions:
+  data: data-v1
+  expectations: expectations-v2
+  baseline_policy: team-visibility-v1
+tests:
+  - id: visible_items
+    profile: item_reader
+    query: queries/items.sql
+    expect:
+      kind: rows
+      columns: {TEAM_ID: string, ITEM_ID: integer, LABEL: string}
+      key: [TEAM_ID, ITEM_ID]
+      rows:
+        - {TEAM_ID: demo, ITEM_ID: 1, LABEL: null}
+  - id: restricted_items
+    profile: restricted_reader
+    query: queries/items.sql
+    control_profile: item_reader
+    expect: {kind: denied}
+```
+
+Give each test a unique ID. Use lowercase letters, digits, underscores and
+hyphens in IDs and profile aliases and start with a letter or digit. If present,
+`required_profiles` lists exactly the primary test profiles.
+
+Declare column names as Snowflake returns them, including case. The runner
+matches those names and compares exact values by key. Use a one-element
+`key` list for a simple key and a longer list for a composite key. Each
+expected key must be unique. Use `rows: []` for an empty result and
+`null` for SQL NULL. Query projection order and row order can vary.
+
+Declare `string`, `integer`, `decimal`, `float`, `boolean`, `date`,
+`time`, `timestamp` or `binary` column types. Use quoted decimals and ISO
+date, time and timestamp strings for their corresponding types. Use finite
+YAML floats and quoted hexadecimal strings for binary values. Cast other
+Snowflake values to a supported result type in the reviewed query.
+
+For `kind: denied`, a confirmed denial passes and a successful query fails,
+including an empty result. A confirmed denial fails a row expectation.
+A missing-or-not-authorized error requires a positive control with the same
+query in a separate verified session. The `control_profile` must use the same
+account, database and schema with a distinct reader identity or primary role.
+Provide its connection alongside the test connection. Use a reader already
+authorized for the query and fully qualified object names to keep name
+resolution comparable. Missing or unsuccessful controls, SQL errors,
+timeouts and unverified contexts produce execution errors.
+
+The [v2 reference suite](../examples/reference/expectations-v2.yaml) exercises
+the synthetic fixture. Existing [v1 suites](../examples/reference/expectations-v1.yaml)
+accept positional ticket IDs and contact values. Both suite formats produce
+[V1 run reports](run-report-v1.md).
 
 ## Interpret results
 
@@ -92,7 +135,7 @@ from accessdiff.runner import RunPlan, validate_run
 from accessdiff.suite import Suite, load_suite
 
 private_dir = Path.home() / ".config/accessdiff"
-suite: Suite = load_suite(Path("examples/reference/expectations-v1.yaml"))
+suite: Suite = load_suite(Path("examples/reference/expectations-v2.yaml"))
 plan: RunPlan = validate_run(
     suite,
     private_dir / "profiles.toml",
@@ -103,6 +146,6 @@ plan: RunPlan = validate_run(
 `accessdiff.profiles` also provides `Profile` and `load_profiles`.
 `accessdiff.session.verify_context(cursor, profile)` disables secondary
 roles, checks the session against its profile and returns the server version.
-Run the test query on the verified cursor.
-`accessdiff.evaluation.deviation(rows, case.contacts)` compares its rows
-with the case's exact expectations and returns a diagnostic code or `None`.
+Use `accessdiff.runner.run_case` to execute an expectation on the verified
+session. It returns a sanitized outcome and accepts a control profile for
+ambiguous access errors.

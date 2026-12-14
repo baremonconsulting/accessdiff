@@ -3,10 +3,6 @@ revisions:
   data: data-v1
   expectations: expectations-v1
   baseline_policy: team-visibility-v1
-controlled_regression:
-  policy: omit-a-002-v1
-  missing_ticket: A-002
-  affected_profiles: [a_service, a_agent]
 tests:
   - id: a_service_tickets
     profile: a_service

@@ -7,15 +7,17 @@ from dataclasses import dataclass, replace
 from hashlib import sha256
 from importlib.metadata import version
 
+from accessdiff.evaluation import RowExpectation
 from accessdiff.report import RunReport
 from accessdiff.runner import EXIT_CODES, run_case
-from accessdiff.suite import load_suite
+from accessdiff.suite import ExpectationCase, load_suite
 
 from examples.lab import database
 from examples.lab.config import Config, READER_TYPES, digest, match, require
 from examples.reference import ci_run
 
 WORKFLOW = ".github/workflows/lab-lifecycle.yml"
+SUITE = ci_run.SUITE.with_name("expectations-v2.yaml")
 COMMIT = r"[0-9a-f]{40}"
 HASH = r"[0-9a-f]{64}"
 RUN_ID = r"[1-9][0-9]{0,37}"
@@ -118,7 +120,7 @@ class Phase:
             context_revision=f"lab-{self.run.config_sha256}",
             include_query_ids=False,
         )
-        report.plan(load_suite(ci_run.SUITE), selected)
+        report.plan(load_suite(SUITE), selected)
         return report
 
     def receipt(self, kind, **fields):
@@ -273,7 +275,7 @@ def fixture_inputs():
         label: sha256(path.read_bytes()).hexdigest()
         for label, path in (
             ("data", database.REFERENCE_SQL / "data-v1.sql"),
-            ("expectations", ci_run.SUITE),
+            ("expectations", SUITE),
         )
     }
 
@@ -319,21 +321,31 @@ def expected_deviation(phase, profile):
     if phase == "row-loss" and profile in A_PROFILES:
         return "ROW_COUNT_MISMATCH"
     if phase == "mask-loss" and profile == "a_agent":
-        return "CONTACT_VALUE_MISMATCH"
+        return "ROW_VALUES_MISMATCH"
     return None
 
 
+def fixture_contacts(case):
+    require(
+        isinstance(case, ExpectationCase)
+        and isinstance(case.expectation, RowExpectation)
+        and tuple(case.expectation.columns.items())
+        == (("TICKET_ID", "string"), ("CONTACT_VALUE", "string"))
+        and case.expectation.key == ("TICKET_ID",),
+        "The synthetic lab requires ticket IDs and contact values",
+    )
+    return dict(case.expectation.rows.values())
+
+
 def expected_rows(case, phase):
-    expected = case.contacts.copy()
+    expected = fixture_contacts(case)
     if phase == "row-loss" and case.profile in A_PROFILES:
         del expected["A-002"]
     if phase == "mask-loss" and case.profile == "a_agent":
         ordinary = next(
-            case
-            for case in load_suite(ci_run.SUITE).cases
-            if case.profile == "a_service"
+            case for case in load_suite(SUITE).cases if case.profile == "a_service"
         )
-        expected["A-002"] = ordinary.contacts["A-002"]
+        expected["A-002"] = fixture_contacts(ordinary)["A-002"]
     return sorted(expected.items())
 
 
@@ -341,7 +353,7 @@ def collect(phase, config, profile, policy_path, directory):
     verify_policy_artifact(phase, policy_path, config)
     report = phase.report(directory / ci_run.REPORT_NAME, profile)
     require(report.write(), "Could not checkpoint the profile report")
-    suite = load_suite(ci_run.SUITE)
+    suite = load_suite(SUITE)
     case = next(case for case in suite.cases if case.profile == profile)
     query = database.render_reference(config, case.query)
     require(
@@ -426,7 +438,7 @@ def assemble(phase, policy_path, incoming, directory):
         state == "RECEIVED" for state in states.values()
     )
     if qualified:
-        for case in load_suite(ci_run.SUITE).cases:
+        for case in load_suite(SUITE).cases:
             shard = incoming / f"{phase.prefix}-profile-{case.profile}-1"
             try:
                 observation = read_json(shard / "observation.json")

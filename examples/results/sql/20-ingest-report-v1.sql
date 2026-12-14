@@ -16,7 +16,11 @@ LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 VERSION = re.compile(r"[0-9][A-Za-z0-9.!+_-]*")
 REVISION = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 RUN_ERRORS = (None, "CONFIGURATION_ERROR", "INTERRUPTED")
-MISMATCHES = ("ROW_COUNT_MISMATCH", "TICKET_IDS_MISMATCH", "CONTACT_VALUE_MISMATCH")
+MISMATCHES = (
+    "ROW_COUNT_MISMATCH", "TICKET_IDS_MISMATCH", "CONTACT_VALUE_MISMATCH",
+    "COLUMN_NAMES_MISMATCH", "ROW_KEYS_MISMATCH", "ROW_VALUES_MISMATCH",
+    "ACCESS_DENIED", "UNEXPECTED_ACCESS",
+)
 SETUP_ERRORS = ("CONNECTION_ERROR", "CONTEXT_ERROR")
 HEADER_KEYS = {
     "schema_version", "visibility", "run_id", "attempt", "tool", "revisions",

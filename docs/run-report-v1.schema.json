@@ -127,7 +127,11 @@
         {
           "properties": {
             "status": {"const": "FAIL"},
-            "diagnostic": {"enum": ["ROW_COUNT_MISMATCH", "TICKET_IDS_MISMATCH", "CONTACT_VALUE_MISMATCH"]},
+            "diagnostic": {"enum": [
+              "ROW_COUNT_MISMATCH", "TICKET_IDS_MISMATCH", "CONTACT_VALUE_MISMATCH",
+              "COLUMN_NAMES_MISMATCH", "ROW_KEYS_MISMATCH", "ROW_VALUES_MISMATCH",
+              "ACCESS_DENIED", "UNEXPECTED_ACCESS"
+            ]},
             "context": {"type": "object"}
           }
         },

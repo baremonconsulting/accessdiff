@@ -133,7 +133,7 @@ def check_installed_cli(artifact: Path, wheelhouse: Path, version: str) -> None:
         write_reference_profiles(profiles_path)
         validate = [
             "validate",
-            ROOT / "examples/reference/expectations-v1.yaml",
+            ROOT / "examples/reference/expectations-v2.yaml",
             "--profiles",
             profiles_path,
         ]
