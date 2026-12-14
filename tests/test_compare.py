@@ -146,22 +146,22 @@ class ReportV1Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Invalid test outcome"):
             self.read_doc()
 
-    def test_rejects_repeated_tests_and_inconsistent_completion(self):
+    def test_rejects_repeated_tests_and_missing_profiles(self):
         result = self.doc["results"][0]
         self.doc["results"].append(result)
         with self.assertRaisesRegex(ValueError, "repeated test identity"):
             self.read_doc()
         self.doc["results"].pop()
         self.doc["results"].remove(result)
-        with self.assertRaisesRegex(ValueError, "Run status disagrees"):
+        with self.assertRaisesRegex(ValueError, "Required profiles disagree"):
             self.read_doc()
 
-    def test_rejects_complete_report_without_required_provenance(self):
+    def test_rejects_planned_tests_without_required_provenance(self):
         for field in ("data", "expectations", "baseline_policy"):
             with self.subTest(field=field):
                 original = self.doc["revisions"][field]
                 self.doc["revisions"][field] = None
-                with self.assertRaisesRegex(ValueError, "complete run requires"):
+                with self.assertRaisesRegex(ValueError, "Planned tests require"):
                     self.read_doc()
                 self.doc["revisions"][field] = original
 

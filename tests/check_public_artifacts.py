@@ -18,6 +18,7 @@ from packaging.requirements import Requirement
 from referencing import Registry
 
 ROOT = Path(__file__).resolve().parents[1]
+REPORT_EXAMPLES = ROOT / "examples/reports"
 
 INSTALLED_IMPORT_CHECK = """
 import importlib.resources
@@ -91,10 +92,17 @@ def check_distributions(directory: Path) -> tuple[Path, Path, str]:
         archive.getmember(f"{directory_name}/src/accessdiff/py.typed")
         archive.getmember(f"{directory_name}/examples/pilot.py")
         for name in (
+            "docs/run-report-v1.schema.json",
             "docs/run-report-v2.schema.json",
             "examples/results/report_v2.py",
             "examples/results/sql/50-ingest-report-v2.sql",
             "examples/results/sql/60-results-v2.sql",
+            "examples/reports/contract.py",
+            "examples/reports/README.md",
+            *(
+                path.relative_to(ROOT).as_posix()
+                for path in sorted(REPORT_EXAMPLES.rglob("*.json"))
+            ),
         ):
             with archive.extractfile(f"{directory_name}/{name}") as bundled:
                 if bundled.read() != (ROOT / name).read_bytes():
@@ -211,23 +219,30 @@ def check_installations(wheel: Path, sdist: Path, version: str) -> None:
             check_installed_cli(artifact, wheelhouse, version)
 
 
-def check_report_examples() -> None:
+def report_validator(version: int) -> Draft202012Validator:
     schema = json.loads(
-        (ROOT / "docs/run-report-v1.schema.json").read_text(encoding="utf-8")
+        (ROOT / f"docs/run-report-v{version}.schema.json").read_text(encoding="utf-8")
     )
     Draft202012Validator.check_schema(schema)
-    validator = Draft202012Validator(schema, registry=Registry())
-    examples = sorted((ROOT / "examples/reports").glob("*.json"))
-    if not examples:
-        raise ValueError("No synthetic run report examples found")
-    for path in examples:
-        report = json.loads(path.read_text(encoding="utf-8"))
-        error = next(validator.iter_errors(report), None)
-        if error is not None:
-            raise ValueError(
-                f"{path.name} fails the V1 schema at {error.json_path} ({error.validator})"
-            )
-    print(f"Verified {len(examples)} synthetic reports against the V1 schema")
+    return Draft202012Validator(
+        schema, registry=Registry(), format_checker=Draft202012Validator.FORMAT_CHECKER
+    )
+
+
+def check_report_examples() -> None:
+    for version, directory in ((1, REPORT_EXAMPLES), (2, REPORT_EXAMPLES / "v2")):
+        validator = report_validator(version)
+        paths = sorted(directory.glob("*.json"))
+        if not paths:
+            raise ValueError(f"No synthetic V{version} run report examples found")
+        for path in paths:
+            report = json.loads(path.read_text(encoding="utf-8"))
+            error = next(validator.iter_errors(report), None)
+            if error is not None:
+                raise ValueError(
+                    f"{path.name} fails the V{version} schema at {error.json_path} ({error.validator})"
+                )
+        print(f"Verified {len(paths)} synthetic reports against the V{version} schema")
 
 
 if __name__ == "__main__":

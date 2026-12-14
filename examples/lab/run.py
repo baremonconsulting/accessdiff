@@ -15,6 +15,7 @@ from accessdiff.suite import ExpectationCase, load_suite
 from examples.lab import database
 from examples.lab.config import Config, READER_TYPES, digest, match, require
 from examples.reference import ci_run
+from examples.reports.contract import scoped_examples
 
 WORKFLOW = ".github/workflows/lab-lifecycle.yml"
 SUITE = ci_run.SUITE.with_name("expectations-v2.yaml")
@@ -519,6 +520,33 @@ def legacy_report(report):
     return legacy
 
 
+def store_contract_examples(cursor, config, run):
+    for case in scoped_examples(f"lab-{run.number}"):
+        response = database.import_report(
+            cursor, config, case.report, version=case.version
+        )
+        expected = "ACCEPTED" if case.accepted else "INVALID_REPORT"
+        require(
+            response == (expected,),
+            f"Import disagrees with V{case.version} {case.name}",
+        )
+
+
+def verify_contract_examples(cursor, config, run):
+    accepted = 0
+    rejected = []
+    for case in scoped_examples(f"lab-{run.number}"):
+        if case.accepted:
+            database.verify_result_store(cursor, config, case.report)
+            accepted += 1
+        else:
+            rejected.append(case.report["run_id"])
+    database.verify_no_results(cursor, config, rejected)
+    print(
+        f"PASS V1 and V2 report contract with {accepted} stored cases and {len(rejected)} rejected cases without results"
+    )
+
+
 def persist(phase, config, directory, output):
     report, sha, qualified, foreign = checked_report(phase, directory)
     replayed_after = None
@@ -532,6 +560,7 @@ def persist(phase, config, directory, output):
             replayed_after = database.current_utc(cursor)
             database.store_report(cursor, config, report)
             database.store_report(cursor, config, legacy_report(report))
+            store_contract_examples(cursor, config, phase.run)
     write_json(
         output,
         phase.receipt(
@@ -601,6 +630,7 @@ def readback(run, config, incoming, output):
             evidence[name] = {"report_sha256": sha, "result_rows": rows}
         legacy = legacy_report(checked["baseline"][0])
         database.verify_result_store(cursor, config, legacy)
+        verify_contract_examples(cursor, config, run)
         database.verify_result_permissions(cursor, config, writer=False)
 
         order = [checked[name][0]["run_id"] for name in reversed(database.PHASES)]

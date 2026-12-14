@@ -9,6 +9,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import date, datetime, time
 from decimal import Decimal
+from importlib.metadata import version as installed_version
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import ModuleType, SimpleNamespace
@@ -17,6 +18,7 @@ from unittest.mock import Mock, patch
 import yaml
 
 from accessdiff.cli import main
+from accessdiff.report import tool_version
 from accessdiff.session import CONTEXT_SQL
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
@@ -240,47 +242,89 @@ class SuiteCommandTests(unittest.TestCase):
         self.assertIn("named Snowflake connection fields must match", stderr.getvalue())
 
     def test_reference_report_outcomes(self):
+        expected_tool_version = tool_version()
+
+        def fixture_version(package):
+            return (
+                "5.3.0"
+                if package == "snowflake-connector-python"
+                else installed_version(package)
+            )
+
         for name, code, outcome, statuses in (
             ("pass", 0, "PASS", ["PASS", "PASS", "PASS"]),
             ("fail", 1, "FAIL", ["FAIL", "FAIL", "PASS"]),
             ("error", 2, "ERROR", ["PASS", "ERROR", "PASS"]),
             ("incomplete", 0, "INCOMPLETE", ["NOT_RUN", "PASS", "NOT_RUN"]),
+            ("incomparable", 1, "FAIL", ["FAIL", "FAIL", "PASS"]),
         ):
-            with self.subTest(outcome=outcome):
-                self.rows = {profile: list(rows) for profile, rows in RESULTS.items()}
-                self.execution_error = None
-                policy = "team-visibility-v1"
-                options = ()
-                if name == "fail":
-                    policy = "omit-a-002-v1"
-                    self.rows["a_service"].pop()
-                    self.rows["a_agent"].pop()
-                if name == "error":
-                    self.execution_error = "a_agent"
-                    self.error_query_id = FAILED_QUERY_ID
-                if name == "incomplete":
-                    options = ("--profile", "a_agent")
-                status, report = self.invoke_report(
-                    *options, name=f"example-{name}", policy=policy
-                )
-                self.assertEqual(status, code)
-                self.assertEqual(report["status"], outcome)
-                self.assertEqual(
-                    [item["status"] for item in report["results"]], statuses
-                )
-                self.assertEqual(report["required_profiles"], sorted(IDENTITIES))
-                self.assertEqual(report["complete"], name != "incomplete")
-                self.assertEqual(report["visibility"], "sanitized")
-                self.assertNotIn(TEST_QUERY_ID, json.dumps(report))
-                self.assertNotIn(FAILED_QUERY_ID, json.dumps(report))
+            self.rows = {profile: list(rows) for profile, rows in RESULTS.items()}
+            self.execution_error = None
+            policy = "team-visibility-v1"
+            options = ()
+            if outcome == "FAIL":
+                policy = "omit-a-002-v1"
+                self.rows["a_service"].pop()
+                self.rows["a_agent"].pop()
+            if name == "error":
+                self.execution_error = "a_agent"
+                self.error_query_id = FAILED_QUERY_ID
+            if name == "incomplete":
+                options = ("--profile", "a_agent")
+            if name == "incomparable":
+                self.edit_suite(lambda suite: suite["revisions"].update(data="data-v2"))
 
-                reference = json.loads(
-                    (EXAMPLES / "reports" / f"{name}.json").read_text()
-                )
-                self.assertEqual(report["schema_version"], 1)
-                # Compare the contract independently of the distribution version under test.
-                reference["tool"]["version"] = report["tool"]["version"]
-                self.assertEqual(report, reference)
+            for version in (1, 2):
+                with (
+                    self.subTest(example=name, version=version),
+                    patch(
+                        "accessdiff.report.utc_timestamp",
+                        side_effect=[
+                            "2026-01-02T03:04:05.000000Z",
+                            "2026-01-02T03:04:06.000000Z",
+                        ],
+                    ),
+                    patch(
+                        "accessdiff.report.platform.python_version",
+                        return_value="3.12.16",
+                    ),
+                    patch("accessdiff.report.version", side_effect=fixture_version),
+                ):
+                    run_id = f"example-{name}-v{version}"
+                    version_option = ("--report-version", "2") if version == 2 else ()
+                    status, report = self.invoke_report(
+                        *options,
+                        *version_option,
+                        name=run_id,
+                        policy=policy,
+                    )
+                    self.assertEqual(status, code)
+                    self.assertEqual(report["status"], outcome)
+                    self.assertEqual(
+                        [item["status"] for item in report["results"]], statuses
+                    )
+                    self.assertNotIn(TEST_QUERY_ID, json.dumps(report))
+                    self.assertNotIn(FAILED_QUERY_ID, json.dumps(report))
+
+                    directory = EXAMPLES / "reports"
+                    if version == 2:
+                        directory /= "v2"
+                    reference = json.loads(
+                        (directory / f"{name}.json").read_text(encoding="utf-8")
+                    )
+                    reference["run_id"] = run_id
+                    reference["tool"]["version"] = expected_tool_version
+                    self.assertEqual(report, reference)
+
+    def test_attempt_outside_storage_range_is_rejected_before_writing(self):
+        path = self.directory / "report.json"
+        for attempt in (0, 10**38):
+            with self.subTest(attempt=attempt):
+                with self.assertRaises(SystemExit) as failure:
+                    self.invoke("--report", str(path), "--attempt", str(attempt))
+                self.assertEqual(failure.exception.code, 2)
+                self.assertFalse(path.exists())
+                self.connect.assert_not_called()
 
     def test_v2_report_records_utc_and_only_verified_runtime_with_a_v1_suite(self):
         started = "2026-01-02T03:04:05.000000Z"

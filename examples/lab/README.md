@@ -90,6 +90,10 @@ The writer imports the archived report and a separate viewer checks every
 stored test result against it. The writer repeats the baseline import and
 submits a separate V1 baseline receipt. The viewer checks the retained first
 import time, UTC attempt order and unknown timestamps on the V1 receipt.
+The baseline writer also submits the [shared report examples](../reports/README.md)
+to both importer versions. The viewer verifies accepted results and the absence
+of result rows for each rejected report in both safe views. The readback job log
+records the accepted and rejected case counts.
 Policy receipts, profile proofs, reports,
 writer receipts and readback are available as workflow artifacts. Runtime
 versions and query tags allow correlation with restricted Snowflake history.

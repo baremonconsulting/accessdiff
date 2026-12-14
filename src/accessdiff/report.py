@@ -20,7 +20,9 @@ if TYPE_CHECKING:
     from accessdiff.suite import Suite
 
 LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+TOOL_VERSION = re.compile(r"[0-9][A-Za-z0-9.!+_-]*")
 TOOL_REVISION = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
+MAX_ATTEMPT = 10**38 - 1
 QUERY_ID = re.compile(
     r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE | re.ASCII
 )

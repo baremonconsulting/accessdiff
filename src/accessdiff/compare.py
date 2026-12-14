@@ -8,7 +8,16 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Literal
 
-from accessdiff.report import DEVIATION_MESSAGES, LABEL, complete_status
+from accessdiff.report import (
+    DEVIATION_MESSAGES,
+    LABEL,
+    MAX_ATTEMPT,
+    TOOL_REVISION,
+    TOOL_VERSION,
+    CaseSummary,
+    RunSummary,
+    complete_status,
+)
 
 CaseStatus = Literal["PASS", "FAIL", "ERROR", "NOT_RUN"]
 RunStatus = Literal["PASS", "FAIL", "ERROR", "INCOMPLETE"]
@@ -77,12 +86,16 @@ class Comparison:
 
 
 def _read_outcome(item: dict) -> CaseOutcome:
+    if item.keys() != CaseSummary.__required_keys__:
+        raise ValueError("Unexpected test outcome fields.")
     context = item["context"]
     agent = None
     if context is not None:
         agent = context["agent_activated"]
         if (
-            context["verified"] is not True
+            context.keys()
+            != {"verified", "secondary_roles_disabled", "agent_activated"}
+            or context["verified"] is not True
             or context["secondary_roles_disabled"] is not True
             or type(agent) is not bool
         ):
@@ -116,15 +129,36 @@ def _read_summary(report: dict) -> ReportV1:
     version = report["schema_version"]
     if type(version) is not int or version != 1 or report["visibility"] != "sanitized":
         raise ValueError("Expected a sanitized AccessDiff V1 report.")
+    if report.keys() != RunSummary.__required_keys__:
+        raise ValueError("Unexpected report fields.")
     run_id, attempt = report["run_id"], report["attempt"]
-    if not LABEL.fullmatch(run_id) or type(attempt) is not int or attempt < 1:
+    if (
+        not LABEL.fullmatch(run_id)
+        or type(attempt) is not int
+        or not 1 <= attempt <= MAX_ATTEMPT
+    ):
         raise ValueError("Invalid run identity.")
 
+    tool = report["tool"]
+    if not isinstance(tool, dict) or tool.keys() != {"version", "revision"}:
+        raise ValueError("Unexpected tool fields.")
+    for field, pattern in (("version", TOOL_VERSION), ("revision", TOOL_REVISION)):
+        if tool[field] is not None and not pattern.fullmatch(tool[field]):
+            raise ValueError("Invalid tool version or revision.")
+
     revisions = report["revisions"]
-    for field in ("data", "expectations", "baseline_policy", "policy", "context"):
-        revision = revisions[field]
-        if revision is not None and not LABEL.fullmatch(revision):
-            raise ValueError("Invalid revision label.")
+    if not isinstance(revisions, dict) or revisions.keys() != {
+        "data",
+        "expectations",
+        "baseline_policy",
+        "policy",
+        "context",
+    }:
+        raise ValueError("Unexpected revision fields.")
+    if any(
+        value is not None and not LABEL.fullmatch(value) for value in revisions.values()
+    ):
+        raise ValueError("Invalid revision label.")
 
     profiles = report["required_profiles"]
     if not isinstance(profiles, list) or not all(
@@ -134,6 +168,9 @@ def _read_summary(report: dict) -> ReportV1:
     required_profiles = frozenset(profiles)
     if len(required_profiles) != len(profiles):
         raise ValueError("Repeated required profile.")
+    selected = report["selected_profile"]
+    if selected is not None and selected not in required_profiles:
+        raise ValueError("Selected profile is absent from the test manifest.")
 
     results = report["results"]
     if not isinstance(results, list):
@@ -149,24 +186,23 @@ def _read_summary(report: dict) -> ReportV1:
             or key in outcomes
         ):
             raise ValueError("Invalid or repeated test identity.")
-        outcomes[key] = _read_outcome(item)
+        outcome = _read_outcome(item)
+        if selected not in (None, profile) and outcome.status != "NOT_RUN":
+            raise ValueError("Test ran outside the selected profile.")
+        outcomes[key] = outcome
 
     status, run_error = report["status"], report["run_error"]
     states = {outcome.status for outcome in outcomes.values()}
-    observed_profiles = {key[0] for key in outcomes}
-    complete = (
-        bool(outcomes)
-        and observed_profiles == required_profiles
-        and "NOT_RUN" not in states
-        and run_error is None
-    )
+    if {key[0] for key in outcomes} != required_profiles:
+        raise ValueError("Required profiles disagree with the test manifest.")
+    complete = bool(outcomes) and "NOT_RUN" not in states and run_error is None
     expected_status = complete_status(states) if complete else "INCOMPLETE"
-    if complete and any(
+    if outcomes and any(
         revisions[field] is None
         for field in ("data", "expectations", "baseline_policy")
     ):
         raise ValueError(
-            "A complete run requires data, expectations and baseline policy revisions."
+            "Planned tests require data, expectations and baseline policy revisions."
         )
     if run_error is not None and run_error not in RUN_ERRORS:
         raise ValueError("Unknown run error.")

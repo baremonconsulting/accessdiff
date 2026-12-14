@@ -18,6 +18,7 @@ from tempfile import TemporaryDirectory
 from accessdiff.profiles import ACCOUNT, validate_profiles
 from accessdiff.report import (
     DEVIATION_MESSAGES,
+    MAX_ATTEMPT,
     TOOL_REVISION,
     CaseResult,
     RunReport,
@@ -188,6 +189,7 @@ def read_report(expected):
             type(report["schema_version"]) is not int
             or report["schema_version"] != expected.report_version
             or type(report["attempt"]) is not int
+            or not 1 <= report["attempt"] <= MAX_ATTEMPT
         ):
             raise ValueError("Invalid report version or attempt")
         if type(report["complete"]) is not bool or report["run_error"] not in (
@@ -244,6 +246,10 @@ def read_report(expected):
         report["results"] = sorted(
             report["results"], key=lambda case: (case["profile"], case["test_id"])
         )
+        profiles = report["required_profiles"]
+        if not isinstance(profiles, list):
+            raise ValueError("Malformed profile manifest")
+        report["required_profiles"] = sorted(profiles)
         canonical = expected.summary()
         canonical["results"].sort(key=lambda case: (case["profile"], case["test_id"]))
         if report != canonical:
