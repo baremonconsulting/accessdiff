@@ -86,7 +86,9 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python --version
-          sha256sum examples/reference/expectations-v1.yaml examples/reference/sql/data-v1.sql examples/reference/sql/policies/*.sql
+          sha256sum examples/reference/expectations-v1.yaml \
+            examples/reference/controlled-regression-v1.yaml \
+            examples/reference/sql/data-v1.sql examples/reference/sql/policies/*.sql
           env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
             python -m pip install --no-deps .
           env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
@@ -179,7 +181,9 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python --version
-          sha256sum examples/reference/expectations-v1.yaml examples/reference/sql/data-v1.sql examples/reference/sql/policies/*.sql
+          sha256sum examples/reference/expectations-v1.yaml \
+            examples/reference/controlled-regression-v1.yaml \
+            examples/reference/sql/data-v1.sql examples/reference/sql/policies/*.sql
           env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
             python -m pip install --no-deps .
           env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \

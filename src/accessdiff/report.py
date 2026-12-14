@@ -27,6 +27,11 @@ DEVIATION_MESSAGES = {
     "ROW_COUNT_MISMATCH": "row count differs",
     "TICKET_IDS_MISMATCH": "ticket IDs differ",
     "CONTACT_VALUE_MISMATCH": "contact values differ",
+    "COLUMN_NAMES_MISMATCH": "result column names differ",
+    "ROW_KEYS_MISMATCH": "result row keys differ",
+    "ROW_VALUES_MISMATCH": "result row values or types differ",
+    "ACCESS_DENIED": "expected access was denied",
+    "UNEXPECTED_ACCESS": "the query succeeded despite an expectation of denial",
 }
 
 

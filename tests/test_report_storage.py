@@ -9,6 +9,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock
 
+from jsonschema import Draft202012Validator
+
 from examples.results.check_storage import (
     REFERENCE_OUTCOMES,
     VerificationError,
@@ -192,6 +194,37 @@ class ReportStorageTests(unittest.TestCase):
                         if result["context"]
                         else None,
                     )
+
+    def test_general_suite_diagnostics_fit_the_v1_schema_and_storage(self):
+        validator = Draft202012Validator(
+            json.loads((ROOT / "docs/run-report-v1.schema.json").read_text())
+        )
+        for index, diagnostic in enumerate(
+            (
+                "COLUMN_NAMES_MISMATCH",
+                "ROW_KEYS_MISMATCH",
+                "ROW_VALUES_MISMATCH",
+                "ACCESS_DENIED",
+                "UNEXPECTED_ACCESS",
+            )
+        ):
+            with self.subTest(diagnostic=diagnostic):
+                report = reference("fail")
+                report["run_id"] = f"general-{index}"
+                for case in report["results"]:
+                    if case["status"] == "FAIL":
+                        case["diagnostic"] = diagnostic
+                validator.validate(report)
+                self.assertEqual(self.post(report), "ACCEPTED")
+                stored = self.rows(report["run_id"])
+                self.assertEqual(
+                    {
+                        row["DIAGNOSTIC"]
+                        for row in stored
+                        if row["TEST_STATUS"] == "FAIL"
+                    },
+                    {diagnostic},
+                )
 
     def test_live_verifier_checks_the_number_of_each_outcome(self):
         report = reference("fail")

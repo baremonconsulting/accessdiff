@@ -15,7 +15,6 @@ from accessdiff.suite import load_suite
 from examples.lab import database, run
 from examples.lab.__main__ import main as lab_main
 from examples.lab.config import Config, LabError, READER_TYPES, bootstrap_sql
-from examples.reference import ci_run
 from test_report_storage import BoolOr, LocalSession, SQL, sqlite_sql
 
 CONFIG_FILE = Path(__file__).resolve().parents[1] / "examples/lab/config.example.toml"
@@ -139,12 +138,12 @@ class LabLifecycleTests(unittest.TestCase):
         self.invocation = run.Run("123", "a" * 40, self.config.fingerprint)
 
     def test_seed_and_two_candidates_make_only_the_planned_changes(self):
-        for case in load_suite(ci_run.SUITE).cases:
+        for case in load_suite(run.SUITE).cases:
             with self.subTest(profile=case.profile):
                 baseline = sqlite_rows(self.config, "baseline", case.profile)
                 row_loss = sqlite_rows(self.config, "row-loss", case.profile)
                 mask_loss = sqlite_rows(self.config, "mask-loss", case.profile)
-                self.assertEqual(dict(baseline), case.contacts)
+                self.assertEqual(baseline, run.expected_rows(case, "baseline"))
                 if case.profile in ("a_service", "a_agent"):
                     self.assertEqual(
                         [row for row in baseline if row not in row_loss], [baseline[1]]
@@ -174,7 +173,7 @@ class LabLifecycleTests(unittest.TestCase):
             RUNTIME["snowflake"],
         )
         cursor = Mock()
-        cursor.description = [("ID",), ("VALUE",)]
+        cursor.description = [("TICKET_ID",), ("CONTACT_VALUE",)]
         cursor.execute.return_value = cursor
         cursor.fetchone.return_value = context
         cursor.fetchall.return_value = rows

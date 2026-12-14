@@ -1,0 +1,3 @@
+policy: omit-a-002-v1
+missing_ticket: A-002
+affected_profiles: [a_service, a_agent]

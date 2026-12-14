@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-from accessdiff.evaluation import deviation
+from accessdiff.evaluation import RowExpectation, deviation, row_deviation
 from accessdiff.profiles import (
     ACCOUNT,
     CONNECTION_FIELDS,
@@ -20,8 +20,16 @@ from accessdiff.profiles import (
     load_profiles,
 )
 from accessdiff.report import DEVIATION_MESSAGES, CaseResult, RunReport, query_id
-from accessdiff.session import connect_profile, verify_context
-from accessdiff.suite import Case, Suite, SuiteError, load_suite, matches
+from accessdiff.session import Cursor, connect_profile, verify_context
+from accessdiff.suite import (
+    Case,
+    ExpectationCase,
+    Suite,
+    SuiteCase,
+    SuiteError,
+    load_suite,
+    matches,
+)
 
 QUERY_TAG = re.compile(r"[A-Za-z0-9_:.!-]+")
 MAX_QUERY_TAG_LENGTH = 2000
@@ -39,10 +47,23 @@ type CaseObserver = Callable[[Sequence[Sequence[object]], str], None]
 
 @dataclass(frozen=True)
 class RunPlan:
-    cases: list[Case]
+    cases: list[SuiteCase]
     profiles: Profiles
     connections_file: Path | None
     tag_prefix: str
+
+
+def compatible_control(subject: Profile, control: Profile) -> bool:
+    """Keep SQL name resolution comparable while changing session identity."""
+    return (subject["account"], subject["database"], subject["schema"]) == (
+        control["account"],
+        control["database"],
+        control["schema"],
+    ) and (subject["user"], subject["role"], subject["user_type"]) != (
+        control["user"],
+        control["role"],
+        control["user_type"],
+    )
 
 
 def validate_run(
@@ -58,7 +79,12 @@ def validate_run(
         cases = [case for case in cases if case.profile == selected]
         if not cases:
             raise SuiteError("no tests use the selected profile")
-    names = {case.profile for case in cases}
+    controls = [
+        (case.profile, case.control_profile)
+        for case in cases
+        if isinstance(case, ExpectationCase) and case.control_profile is not None
+    ]
+    names = {case.profile for case in cases} | {control for _, control in controls}
     tag_prefix = "ACD5" if query_tag is None else query_tag
     if not matches(QUERY_TAG, tag_prefix) or any(
         len(tag_prefix) + len(name) + 1 > MAX_QUERY_TAG_LENGTH for name in names
@@ -75,6 +101,11 @@ def validate_run(
             )
         if profile["role"].strip().upper() in ADMIN_ROLES:
             raise SuiteError("an administrative role cannot be used for a test")
+    for subject, control in controls:
+        if not compatible_control(profiles[subject], profiles[control]):
+            raise SuiteError(
+                "a control needs the same account, database and schema and a distinct identity"
+            )
 
     if connections_file is not None:
         connections_file = connections_file.resolve()
@@ -103,14 +134,68 @@ ERROR_MESSAGES = {
 EXIT_CODES = {"PASS": 0, "FAIL": 1, "ERROR": 2}
 
 
+def confirmed_denial(
+    error: Exception,
+    case: SuiteCase,
+    profile: Profile,
+    control: Profile | None,
+    connections_file: Path | None,
+    tag_prefix: str,
+) -> bool:
+    errno = getattr(error, "errno", None)
+    state = getattr(error, "sqlstate", None)
+    if errno == 3001 and state == "42501":
+        return True
+
+    # Snowflake also uses 2003 for redacted errors inside secure objects.
+    message = getattr(error, "raw_msg", None)
+    if (
+        not isinstance(case, ExpectationCase)
+        or errno != 2003
+        or state not in ("02000", "42S02")
+        or not isinstance(message, str)
+        or "does not exist or not authorized" not in message.casefold()
+        or control is None
+        or case.control_profile is None
+        or not compatible_control(profile, control)
+    ):
+        return False
+    with closing(
+        connect_profile(case.control_profile, control, connections_file, tag_prefix)
+    ) as connection:
+        with closing(connection.cursor()) as cursor:
+            verify_context(cursor, control)
+            return bool(cursor.execute(case.query, num_statements=1).description)
+
+
+def evaluate_result(
+    case: SuiteCase, result: Cursor, server: str, observe: CaseObserver | None
+) -> str | None:
+    description = result.description
+    if not description or (isinstance(case, Case) and len(description) != 2):
+        raise ValueError("Unexpected query result metadata")
+    if isinstance(case, ExpectationCase) and case.expectation == "denied":
+        return "UNEXPECTED_ACCESS"
+    rows = result.fetchall()
+    if isinstance(case, Case):
+        difference = deviation(rows, case.contacts)
+    else:
+        assert isinstance(case.expectation, RowExpectation)
+        difference = row_deviation(description, rows, case.expectation)
+    if observe is not None:
+        observe(rows, server)
+    return difference
+
+
 def run_case(
-    case: Case,
+    case: SuiteCase,
     profile: Profile,
     connections_file: Path | None,
     tag_prefix: str,
     include_query_ids: bool,
     *,
     observe: CaseObserver | None = None,
+    control: Profile | None = None,
 ) -> CaseResult:
     """Verify context and evaluate one case on the same cursor."""
     failure = "CONNECTION_ERROR"
@@ -131,15 +216,20 @@ def run_case(
                     if include_query_ids:
                         # The cursor may still point to the earlier context query.
                         sfqid = query_id(getattr(error, "sfqid", None))
-                    raise
-                if include_query_ids:
-                    sfqid = query_id(getattr(result, "sfqid", None))
-                if result.description is None or len(result.description) != 2:
-                    raise ValueError("expected a ticket ID and contact result")
-                rows = result.fetchall()
-                difference = deviation(rows, case.contacts)
-                if observe is not None:
-                    observe(rows, server)
+                    if not confirmed_denial(
+                        error, case, profile, control, connections_file, tag_prefix
+                    ):
+                        raise
+                    difference = (
+                        None
+                        if isinstance(case, ExpectationCase)
+                        and case.expectation == "denied"
+                        else "ACCESS_DENIED"
+                    )
+                else:
+                    if include_query_ids:
+                        sfqid = query_id(getattr(result, "sfqid", None))
+                    difference = evaluate_result(case, result, server, observe)
     except KeyboardInterrupt:
         return CaseResult("ERROR", "INTERRUPTED", agent, sfqid)
     except Exception:
@@ -176,12 +266,14 @@ def run(
             print(f"Selected profile: {selected}")
         status = 0
         for case in plan.cases:
+            alias = case.control_profile if isinstance(case, ExpectationCase) else None
             result = run_case(
                 case,
                 plan.profiles[case.profile],
                 plan.connections_file,
                 plan.tag_prefix,
                 report is not None and report.include_query_ids,
+                control=plan.profiles[alias] if alias is not None else None,
             )
             if report is not None:
                 report.results[case.id, case.profile] = result

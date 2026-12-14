@@ -58,8 +58,8 @@ profiles and test identities match the expected suite manifest.
 
 | Test status | Meaning | Diagnostic |
 | --- | --- | --- |
-| `PASS` | Exact match in a verified session. | `null` |
-| `FAIL` | Measured mismatch in a verified session. | `ROW_COUNT_MISMATCH`, `TICKET_IDS_MISMATCH`, `CONTACT_VALUE_MISMATCH` |
+| `PASS` | Exact rows or confirmed expected denial in a verified session. | `null` |
+| `FAIL` | A verified test measured different rows, denied expected access or succeeded where denial was expected. | `ROW_COUNT_MISMATCH`, `TICKET_IDS_MISMATCH`, `CONTACT_VALUE_MISMATCH`, `COLUMN_NAMES_MISMATCH`, `ROW_KEYS_MISMATCH`, `ROW_VALUES_MISMATCH`, `ACCESS_DENIED`, `UNEXPECTED_ACCESS` |
 | `ERROR` | An attempted test could not finish normally. | `CONNECTION_ERROR`, `CONTEXT_ERROR`, `QUERY_ERROR`, `INTERRUPTED` |
 | `NOT_RUN` | No terminal result is available for this planned test. | `null` |
 

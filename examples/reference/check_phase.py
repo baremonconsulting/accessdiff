@@ -78,7 +78,11 @@ def load_suite(path: Path) -> dict:
     if set(tests) != IDENTITIES.keys():
         raise ValueError("missing required fixture profile")
 
-    regression = document["controlled_regression"]
+    regression = document.get("controlled_regression")
+    if regression is None:
+        regression = yaml.safe_load(
+            path.with_name("controlled-regression-v1.yaml").read_text(encoding="utf-8")
+        )
     affected = regression["affected_profiles"]
     missing_ticket = regression["missing_ticket"]
     if (

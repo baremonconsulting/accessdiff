@@ -13,9 +13,10 @@ The contact masking policy uses the agent flag in that same SQL session.
 [expectations-v1.yaml](expectations-v1.yaml) is the independent baseline input.
 Each test names its profile and a versioned query and specifies the exact count,
 IDs and contact values. [data-v1.sql](sql/data-v1.sql) seeds the source data.
-The [baseline](sql/policies/team-visibility-v1.sql) and
-[controlled regression](sql/policies/omit-a-002-v1.sql) change the row access policy
-independently of either input.
+The [v2 suite](expectations-v2.yaml) expresses the same baseline with named
+columns and typed keys. The [controlled-regression metadata](controlled-regression-v1.yaml)
+describes the separate fixture change. The [baseline](sql/policies/team-visibility-v1.sql)
+and [regression](sql/policies/omit-a-002-v1.sql) SQL apply the corresponding policies.
 
 ## Lab preparation
 

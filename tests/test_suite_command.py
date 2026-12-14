@@ -7,9 +7,11 @@ import shutil
 import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from datetime import date, datetime, time
+from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, patch
 
 import yaml
@@ -76,7 +78,9 @@ class SuiteCommandTests(unittest.TestCase):
         self.cursors = {}
         self.connection_objects = []
         self.rows = {name: list(rows) for name, rows in RESULTS.items()}
+        self.descriptions = {}
         self.context_overrides = {}
+        self.query_errors = {}
         self.execution_error = None
         self.error_query_id = None
 
@@ -99,13 +103,15 @@ class SuiteCommandTests(unittest.TestCase):
         for index, value in self.context_overrides.get(name, {}).items():
             context[index] = value
         cursor.fetchone.return_value = tuple(context)
-        cursor.description = ("TICKET_ID", "CONTACT_VALUE")
+        cursor.description = self.descriptions.get(name, ("TICKET_ID", "CONTACT_VALUE"))
         cursor.fetchall.side_effect = lambda: self.rows[name]
 
         def execute(query, **options):
             if query not in ("USE SECONDARY ROLES NONE", CONTEXT_SQL, self.query):
                 raise AssertionError("Unexpected SQL")
             if query == self.query:
+                if name in self.query_errors:
+                    raise self.query_errors[name]
                 if self.execution_error == name:
                     error = RuntimeError("PRIVATE_SQL_OR_SECRET_MARKER")
                     error.sfqid = self.error_query_id
@@ -290,7 +296,6 @@ class SuiteCommandTests(unittest.TestCase):
         )
 
         def keep_service_only(suite):
-            suite.pop("controlled_regression")
             suite["tests"] = suite["tests"][:1]
 
         self.edit_suite(keep_service_only)
@@ -630,9 +635,292 @@ class SuiteCommandTests(unittest.TestCase):
         self.assertEqual(self.invoke("--profile", "a_agent")[0], 2)
         self.connect.assert_not_called()
 
+    def named_test(self, profile, expectation, *, control=None):
+        test = {
+            "id": f"{profile}_items",
+            "profile": profile,
+            "query": "queries/visible-tickets.sql",
+            "expect": expectation,
+        }
+        if control is not None:
+            test["control_profile"] = control
+        return test
+
+    def general_suite(self, *tests):
+        self.suite.write_text(
+            yaml.safe_dump(
+                {
+                    "schema_version": 2,
+                    "revisions": {
+                        "data": "data-v1",
+                        "expectations": "expectations-v2",
+                        "baseline_policy": "team-visibility-v1",
+                    },
+                    "tests": list(tests),
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    def query_error(
+        self, profile, errno, sqlstate, message="PRIVATE_SQL_OR_SECRET_MARKER"
+    ):
+        error = RuntimeError(message)
+        error.errno = errno
+        error.sqlstate = sqlstate
+        error.raw_msg = message
+        error.sfqid = FAILED_QUERY_ID
+        self.query_errors[profile] = error
+
+    def test_named_projection_and_typed_keys_accept_nulls_and_empty_sets(self):
+        expected = {
+            "kind": "rows",
+            "columns": {
+                "ITEM": "integer",
+                "TENANT": "string",
+                "LABEL": "string",
+                "ACTIVE": "boolean",
+                "AMOUNT": "decimal",
+                "SCALE": "float",
+                "DAY": "date",
+                "MOMENT": "timestamp",
+                "CLOCK": "time",
+                "DIGEST": "binary",
+            },
+            "key": ["TENANT", "ITEM"],
+            "rows": [
+                {
+                    "ITEM": 1,
+                    "TENANT": "demo",
+                    "LABEL": None,
+                    "ACTIVE": True,
+                    "AMOUNT": "1.23000000000000001",
+                    "SCALE": 2.5,
+                    "DAY": "2026-01-02",
+                    "MOMENT": "2026-01-02T03:04:05+00:00",
+                    "CLOCK": "03:04:05",
+                    "DIGEST": "abcd",
+                },
+                {
+                    "ITEM": 1,
+                    "TENANT": "other",
+                    "LABEL": "null",
+                    "ACTIVE": False,
+                    "AMOUNT": 2,
+                    "SCALE": 1.0,
+                    "DAY": "2026-01-02",
+                    "MOMENT": None,
+                    "CLOCK": None,
+                    "DIGEST": None,
+                },
+            ],
+        }
+        empty = {
+            "kind": "rows",
+            "columns": {"ITEM": "integer"},
+            "key": ["ITEM"],
+            "rows": [],
+        }
+        self.general_suite(
+            self.named_test("a_service", expected), self.named_test("b_service", empty)
+        )
+        self.descriptions["a_service"] = [
+            SimpleNamespace(name=name) for name in reversed(expected["columns"])
+        ]
+        self.rows["a_service"] = [
+            (None, None, None, date(2026, 1, 2), 1.0, 2, False, "null", "other", 1),
+            (
+                bytearray.fromhex("abcd"),
+                time(3, 4, 5),
+                datetime.fromisoformat("2026-01-02T03:04:05+00:00"),
+                date(2026, 1, 2),
+                2.5,
+                Decimal("1.23000000000000001"),
+                True,
+                None,
+                "demo",
+                1,
+            ),
+        ]
+        self.descriptions["b_service"] = [("ITEM",)]
+        self.rows["b_service"] = []
+
+        code, report = self.invoke_report()
+        self.assertEqual(
+            (code, report["schema_version"], report["status"]), (0, 1, "PASS")
+        )
+        self.assertEqual(report["required_profiles"], ["a_service", "b_service"])
+
+    def test_named_row_deviations_are_sanitized_and_exact(self):
+        expected = {
+            "kind": "rows",
+            "columns": {"ITEM": "integer", "LABEL": "string"},
+            "key": ["ITEM"],
+            "rows": [{"ITEM": 1, "LABEL": None}, {"ITEM": 2, "LABEL": "example"}],
+        }
+        self.general_suite(self.named_test("a_service", expected))
+        good = [(1, None), (2, "example")]
+        for index, (names, rows, expected_diagnostic) in enumerate(
+            (
+                (("ITEM", "UNKNOWN_COLUMN"), good, "COLUMN_NAMES_MISMATCH"),
+                (("ITEM", "ITEM"), good, "COLUMN_NAMES_MISMATCH"),
+                (("ITEM", "LABEL"), [], "ROW_COUNT_MISMATCH"),
+                (("ITEM", "LABEL"), [(1, None), (1, "example")], "ROW_KEYS_MISMATCH"),
+                (("ITEM", "LABEL"), [(1, None), (3, "example")], "ROW_KEYS_MISMATCH"),
+                (("ITEM", "LABEL"), [(True, None), good[1]], "ROW_VALUES_MISMATCH"),
+                (("ITEM", "LABEL"), [(1, "null"), good[1]], "ROW_VALUES_MISMATCH"),
+                (
+                    ("ITEM", "LABEL"),
+                    [(1, "PRIVATE_VALUE"), good[1]],
+                    "ROW_VALUES_MISMATCH",
+                ),
+            )
+        ):
+            with self.subTest(diagnostic=expected_diagnostic, index=index):
+                self.descriptions["a_service"] = names
+                self.rows["a_service"] = rows
+                code, report = self.invoke_report(name=f"named-{index}")
+                self.assertEqual((code, report["status"]), (1, "FAIL"))
+                self.assertEqual(
+                    report["results"][0]["diagnostic"], expected_diagnostic
+                )
+                self.assertNotIn("PRIVATE_VALUE", json.dumps(report))
+
+    def test_confirmed_denial_and_success_are_distinct_outcomes(self):
+        rows = {
+            "kind": "rows",
+            "columns": {"TICKET_ID": "string"},
+            "key": ["TICKET_ID"],
+            "rows": [],
+        }
+        self.general_suite(
+            self.named_test("a_service", {"kind": "denied"}),
+            self.named_test("a_agent", rows),
+            self.named_test("b_service", {"kind": "denied"}),
+        )
+        self.query_error("a_service", 3001, "42501")
+        self.query_error("a_agent", 3001, "42501")
+        self.rows["b_service"] = []
+        code, report = self.invoke_report()
+        self.assertEqual((code, report["status"]), (1, "FAIL"))
+        self.assertEqual(
+            [(case["status"], case["diagnostic"]) for case in report["results"]],
+            [("PASS", None), ("FAIL", "ACCESS_DENIED"), ("FAIL", "UNEXPECTED_ACCESS")],
+        )
+        self.cursors["b_service"][0].fetchall.assert_not_called()
+
+    def test_confirmed_denial_also_fails_a_legacy_row_expectation(self):
+        self.query_error("a_service", 3001, "42501")
+        code, report = self.invoke_report()
+        self.assertEqual((code, report["status"]), (1, "FAIL"))
+        self.assertEqual(report["results"][0]["diagnostic"], "ACCESS_DENIED")
+
+    def test_ambiguous_denial_requires_a_positive_verified_control(self):
+        self.general_suite(
+            self.named_test("a_agent", {"kind": "denied"}, control="a_service")
+        )
+        self.query_error(
+            "a_agent",
+            2003,
+            "42S02",
+            "PRIVATE_SQL_OR_SECRET_MARKER does not exist or not authorized",
+        )
+        code, report = self.invoke_report()
+        self.assertEqual((code, report["status"]), (0, "PASS"))
+        self.assertEqual(report["required_profiles"], ["a_agent"])
+        self.assertTrue(report["results"][0]["context"]["agent_activated"])
+        for profile in ("a_agent", "a_service"):
+            self.assertEqual(
+                [
+                    call.args[0]
+                    for call in self.cursors[profile][0].execute.call_args_list
+                ],
+                ["USE SECONDARY ROLES NONE", CONTEXT_SQL, self.query],
+            )
+        self.cursors["a_service"][0].fetchall.assert_not_called()
+
+        self.context_overrides["a_service"] = {1: "WRONG_CONTROL_USER"}
+        code, report = self.invoke_report(name="unverified-control")
+        self.assertEqual(code, 2)
+        self.assertEqual(report["results"][0]["diagnostic"], "QUERY_ERROR")
+        self.assertNotIn("WRONG_CONTROL_USER", json.dumps(report))
+        self.assertEqual(self.cursors["a_service"][-1].execute.call_count, 2)
+
+        self.context_overrides.clear()
+        self.query_error("a_service", 604, "57014")
+        code, report = self.invoke_report(name="timed-out-control")
+        self.assertEqual(code, 2)
+        self.assertEqual(report["results"][0]["diagnostic"], "QUERY_ERROR")
+
+    def test_denial_expectation_does_not_accept_operational_errors(self):
+        for index, (errno, state, detail, control) in enumerate(
+            (
+                (1003, "42000", "PRIVATE_SQL_OR_SECRET_MARKER", "b_service"),
+                (2141, "42601", "Unknown user-defined function", "b_service"),
+                (604, "57014", "PRIVATE_SQL_OR_SECRET_MARKER", "b_service"),
+                (2003, "02000", "does not exist or not authorized", None),
+                (2003, "42S02", "Error in secure object", "b_service"),
+            )
+        ):
+            with self.subTest(errno=errno, index=index):
+                self.general_suite(
+                    self.named_test("a_agent", {"kind": "denied"}, control=control)
+                )
+                self.query_error("a_agent", errno, state, detail)
+                code, report = self.invoke_report(name=f"operational-{index}")
+                self.assertEqual((code, report["status"]), (2, "ERROR"))
+                self.assertEqual(report["results"][0]["diagnostic"], "QUERY_ERROR")
+        self.assertNotIn("b_service", self.cursors)
+        self.context_overrides["a_agent"] = {1: "WRONG_USER"}
+        code, report = self.invoke_report(name="unverified-subject")
+        self.assertEqual(code, 2)
+        self.assertEqual(report["results"][0]["diagnostic"], "CONTEXT_ERROR")
+
+    def test_control_profiles_are_validated_before_the_run(self):
+        self.general_suite(
+            self.named_test("a_agent", {"kind": "denied"}, control="unknown_control")
+        )
+        self.assertEqual(self.invoke("--profile", "a_agent")[0], 2)
+        self.general_suite(
+            self.named_test("a_agent", {"kind": "denied"}, control="a_agent")
+        )
+        self.assertEqual(self.invoke()[0], 2)
+        self.general_suite(
+            self.named_test("a_agent", {"kind": "denied"}, control="b_service")
+        )
+        primary, control = self.profiles.read_text().split("[profiles.b_service]")
+        self.profiles.write_text(
+            primary
+            + "[profiles.b_service]"
+            + control.replace("REFERENCE", "OTHER_SCHEMA")
+        )
+        self.assertEqual(self.invoke()[0], 2)
+        self.connect.assert_not_called()
+
+    def test_invalid_general_expectations_are_rejected_before_login(self):
+        valid = {
+            "kind": "rows",
+            "columns": {"ITEM": "integer", "LABEL": "string"},
+            "key": ["ITEM"],
+            "rows": [{"ITEM": 1, "LABEL": None}],
+        }
+        for expected in (
+            {"kind": "unknown"},
+            {"kind": "denied", "rows": []},
+            {**valid, "columns": {"ITEM": "opaque"}},
+            {**valid, "key": ["UNKNOWN"]},
+            {**valid, "key": ["ITEM", "ITEM"]},
+            {**valid, "rows": [{"ITEM": 1}]},
+            {**valid, "rows": [{"ITEM": True, "LABEL": None}]},
+            {**valid, "rows": valid["rows"] * 2},
+        ):
+            with self.subTest(expected=expected):
+                self.general_suite(self.named_test("a_service", expected))
+                self.assertEqual(self.invoke()[0], 2)
+        self.connect.assert_not_called()
+
     def test_explicit_required_profiles_cannot_be_omitted_from_the_suite(self):
         def omit_required(suite):
-            suite.pop("controlled_regression")
             suite["required_profiles"] = list(IDENTITIES)
             suite["tests"].pop()
 
