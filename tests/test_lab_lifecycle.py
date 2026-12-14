@@ -5,7 +5,7 @@ import re
 import sqlite3
 import tempfile
 import unittest
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -13,6 +13,7 @@ from accessdiff.session import CONTEXT_SQL
 from accessdiff.suite import load_suite
 
 from examples.lab import database, run
+from examples.lab.__main__ import main as lab_main
 from examples.lab.config import Config, LabError, READER_TYPES, bootstrap_sql
 from examples.reference import ci_run
 from test_report_storage import BoolOr, LocalSession, SQL, sqlite_sql
@@ -329,6 +330,214 @@ class LabLifecycleTests(unittest.TestCase):
                 cursor, self.config, self.invocation.marker, "mask-loss", FOREIGN
             )
         cursor.execute.assert_not_called()
+
+    def test_prepared_recovery_verifies_the_failed_run_and_binds_the_cleanup_dispatch(
+        self,
+    ):
+        recovery = self.invocation
+        original = recovery.prior("122", "b" * 40)
+        repository = {
+            "id": int(self.config.repository_id),
+            "full_name": self.config.repository,
+        }
+        prior = {
+            "id": 122,
+            "status": "completed",
+            "conclusion": "failure",
+            "event": "workflow_dispatch",
+            "run_attempt": 1,
+            "path": run.WORKFLOW,
+            "head_branch": "main",
+            "head_sha": original.revision,
+            "repository": repository,
+            "head_repository": repository,
+        }
+        source = {
+            "id": 122,
+            "head_sha": original.revision,
+            "head_branch": "main",
+            "repository_id": repository["id"],
+            "head_repository_id": repository["id"],
+        }
+        jobs = [
+            {
+                "id": index,
+                "run_id": 122,
+                "head_sha": original.revision,
+                "status": "completed",
+                "name": name,
+                "conclusion": result,
+            }
+            for index, (name, result) in enumerate(
+                (
+                    ("Verify the dispatch", "success"),
+                    ("Prepare the isolated fixture and result store", "success"),
+                    ("baseline / Verify the applied policy for baseline", "failure"),
+                    ("Restore the baseline after an interrupted phase", "success"),
+                    ("baseline / Observe baseline with a_service", "skipped"),
+                    ("Verify the stored results as the result viewer", "skipped"),
+                ),
+                start=1,
+            )
+        ]
+        artifact = {
+            "id": 321,
+            "name": "lab-prepared-1",
+            "expired": False,
+            "workflow_run": source,
+        }
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            prepared = root / "prepared.json"
+            proof = root / "proof.json"
+            run.write_json(
+                prepared,
+                original.receipt("prepared", foreign_control=FOREIGN, runtime=RUNTIME),
+            )
+
+            def put(name, data):
+                (root / name).write_text(json.dumps(data), encoding="utf-8")
+
+            put("run.json", prior)
+            put("jobs.json", {"total_count": len(jobs), "jobs": jobs})
+            put("artifacts.json", {"total_count": 1, "artifacts": [artifact]})
+            verified = run.verify_prepared_recovery(
+                original, recovery, self.config, root, prepared
+            )
+            run.write_json(proof, verified)
+            self.assertEqual(
+                run.prepared_recovery_foreign(original, recovery, proof, prepared),
+                FOREIGN,
+            )
+            with self.assertRaisesRegex(LabError, "does not match this dispatch"):
+                replacement = run.Run("124", recovery.revision, recovery.config_sha256)
+                run.prepared_recovery_foreign(original, replacement, proof, prepared)
+
+            for index, conclusion in ((3, "failure"), (4, "success")):
+                changed = [
+                    {**job, "conclusion": conclusion} if index == i else job
+                    for i, job in enumerate(jobs)
+                ]
+                put("jobs.json", {"total_count": len(changed), "jobs": changed})
+                with self.assertRaisesRegex(LabError, "successful restore"):
+                    run.verify_prepared_recovery(
+                        original, recovery, self.config, root, prepared
+                    )
+            put("jobs.json", {"total_count": len(jobs), "jobs": jobs})
+
+            put("run.json", {**prior, "head_sha": "c" * 40})
+            with self.assertRaisesRegex(
+                LabError, "not an approved failed lab exercise"
+            ):
+                run.verify_prepared_recovery(
+                    original, recovery, self.config, root, prepared
+                )
+            put("run.json", prior)
+
+            put(
+                "artifacts.json",
+                {"total_count": 2, "artifacts": [artifact, {"name": "lab-readback-1"}]},
+            )
+            with self.assertRaisesRegex(
+                LabError, "exactly the retained preparation artifact"
+            ):
+                run.verify_prepared_recovery(
+                    original, recovery, self.config, root, prepared
+                )
+            put(
+                "artifacts.json",
+                {
+                    "total_count": 1,
+                    "artifacts": [{**artifact, "workflow_run": {**source, "id": 121}}],
+                },
+            )
+            with self.assertRaisesRegex(LabError, "belongs to a different run"):
+                run.verify_prepared_recovery(
+                    original, recovery, self.config, root, prepared
+                )
+
+            prepared.write_text(json.dumps(run.read_json(prepared)), encoding="utf-8")
+            with self.assertRaisesRegex(LabError, "does not match this dispatch"):
+                run.prepared_recovery_foreign(original, recovery, proof, prepared)
+
+    def test_prepared_recovery_refuses_to_delete_a_result_store_with_rows(self):
+        cursor = Mock()
+        cursor.execute.return_value.fetchone.return_value = (1,)
+        with (
+            patch.object(database, "check_scope", return_value=FOREIGN),
+            patch.object(database, "inventory", return_value=database.OBJECTS),
+            self.assertRaisesRegex(LabError, "requires verified result readback"),
+        ):
+            database.remove(
+                cursor,
+                self.config,
+                self.invocation.marker,
+                FOREIGN,
+                require_empty_store=True,
+            )
+        cursor.execute.assert_called_once_with(
+            f"SELECT 1 FROM {self.config.scope('results')}.RUN_REPORT_ARTIFACTS_V1 LIMIT 1"
+        )
+
+    def test_prepared_cleanup_command_uses_the_original_ownership_marker(self):
+        recovery = self.invocation
+        original = recovery.prior("122", "b" * 40)
+        cursor = Mock()
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            prepared = root / "prepared.json"
+            proof = root / "proof.json"
+            output = root / "cleanup.json"
+            run.write_json(
+                prepared,
+                original.receipt("prepared", foreign_control=FOREIGN, runtime=RUNTIME),
+            )
+            run.write_json(
+                proof, run.prepared_recovery_receipt(original, recovery, prepared, 321)
+            )
+            env = {
+                "LAB_RECOVERY_RUN": original.number,
+                "LAB_RECOVERY_REVISION": original.revision,
+            }
+            args = [
+                "examples.lab",
+                "cleanup-prepared",
+                str(proof),
+                str(prepared),
+                str(output),
+            ]
+            with (
+                patch.dict("os.environ", env, clear=True),
+                patch("sys.argv", args),
+                patch("logging.disable"),
+                patch.object(run.Run, "from_env", return_value=recovery),
+                patch.object(run.Run, "load_config", return_value=self.config),
+                patch.object(run, "metadata", return_value=RUNTIME),
+                patch.object(
+                    database,
+                    "session",
+                    return_value=nullcontext((cursor, RUNTIME["snowflake"])),
+                ) as session,
+                patch.object(database, "remove", return_value=9) as remove,
+            ):
+                self.assertEqual(lab_main(), 0)
+            self.assertEqual(
+                run.read_json(output),
+                original.receipt(
+                    "prepared-cleanup",
+                    foreign_control=FOREIGN,
+                    removed=9,
+                    runtime=RUNTIME,
+                    recovery_run_id=recovery.number,
+                    recovery_source_revision=recovery.revision,
+                ),
+            )
+        session.assert_called_once_with(
+            self.config, "owner", recovery.tag("cleanup-prepared")
+        )
+        remove.assert_called_once_with(
+            cursor, self.config, original.marker, FOREIGN, require_empty_store=True
+        )
 
     def test_cleanup_keeps_foreign_control_and_supports_retry_of_an_incomplete_cleanup(
         self,

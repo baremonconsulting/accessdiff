@@ -483,12 +483,21 @@ def restore(cursor, config, comment):
     set_policy_revision(cursor, config, current, BASELINE_ROW)
 
 
-def remove(cursor, config, comment, foreign):
+def remove(cursor, config, comment, foreign, *, require_empty_store=False):
     """Preflight every reserved name before deleting any object."""
     require(
         check_scope(cursor, config) == foreign, "Foreign control changed before cleanup"
     )
     present = inventory(cursor, config, comment)
+    report_table = OBJECT_BY_NAME["RUN_REPORT_ARTIFACTS_V1"]
+    if require_empty_store and report_table in present:
+        found = cursor.execute(
+            f"SELECT 1 FROM {report_table.path(config)} LIMIT 1"
+        ).fetchone()
+        require(
+            found is None,
+            "A stored report requires verified result readback before cleanup",
+        )
     fixture_complete = all(obj in present for obj in OBJECTS if obj.area == "fixture")
     if fixture_complete:
         require(

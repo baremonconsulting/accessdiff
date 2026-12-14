@@ -120,7 +120,15 @@ configuration. Recovery cleanup reads the original `lab-readback-1` artifact,
 retained for 14 days. It checks provenance and ownership before resuming the
 remaining deletions. A collision stops the operation.
 
-If `main` has moved, the artifact is unavailable, or preparation stopped
-before readback, review the retained evidence and generated cleanup plan with
-the lab administrator. Verify the reserved objects are clear before starting
-a fresh exercise.
+Use `operation=cleanup-prepared` after a successful preparation, a baseline
+policy job failure before collection, and a successful restore. Set
+`recovery_run_id` and `recovery_revision` to the original run ID and its full
+source SHA. Set `expected_revision` to the approved recovery commit on `main`
+and use the original configuration digest. The workflow verifies and archives
+the original `lab-prepared-1` artifact and checks that the result store is
+empty before cleanup.
+
+For a revision mismatch in `restore` or `cleanup`, an unavailable artifact,
+or another failure before readback, review the retained evidence and generated
+cleanup plan with the lab administrator. Verify the reserved objects are clear
+before starting a fresh exercise.
