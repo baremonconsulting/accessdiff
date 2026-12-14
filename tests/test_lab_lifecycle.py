@@ -306,7 +306,7 @@ class LabLifecycleTests(unittest.TestCase):
                 proof = root / "readback.json"
                 run.readback(self.invocation, self.config, root, proof)
             self.assertEqual(identities, ["results_writer"] * 5 + ["results_viewer"])
-            self.assertEqual(importer.calls, 7)
+            self.assertEqual(importer.calls, 17)
             self.assertEqual(
                 [call.kwargs["writer"] for call in permissions.call_args_list],
                 [True, False],

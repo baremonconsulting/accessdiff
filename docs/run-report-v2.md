@@ -32,3 +32,6 @@ sanitized fields as [V1](run-report-v1.md), with these additions.
 The [V2 result store](../examples/results/README.md#version-2) records the first
 import time separately. It reads legacy attempts with an unknown execution time
 and exposes only sanitized result fields.
+
+The [shared contract examples](../examples/reports/README.md) pair the V1
+reference reports with their V2 counterparts and test both import procedures.

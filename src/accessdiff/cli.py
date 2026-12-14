@@ -9,7 +9,7 @@ from uuid import uuid4
 import yaml
 
 from accessdiff.profiles import count_profiles
-from accessdiff.report import LABEL, TOOL_REVISION, RunReport, tool_version
+from accessdiff.report import LABEL, MAX_ATTEMPT, TOOL_REVISION, RunReport, tool_version
 from accessdiff.runner import run, validate_run
 from accessdiff.suite import SuiteError, load_suite
 
@@ -31,8 +31,8 @@ def prepare_report(
         return None
     if args.run_id is not None and not LABEL.fullmatch(args.run_id):
         parser.error("--run-id must be an identifier")
-    if args.attempt is not None and args.attempt < 1:
-        parser.error("--attempt must be a positive integer")
+    if args.attempt is not None and not 1 <= args.attempt <= MAX_ATTEMPT:
+        parser.error("--attempt must be a positive integer with at most 38 digits")
     if args.tool_revision is not None and not TOOL_REVISION.fullmatch(
         args.tool_revision
     ):

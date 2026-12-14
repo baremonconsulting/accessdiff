@@ -11,6 +11,7 @@ include examples/reference/controlled-regression-v1.yaml examples/reference/quer
 include examples/reference/sql/*.sql examples/reference/sql/policies/*.sql
 include examples/reports/error.json examples/reports/fail.json
 include examples/reports/incomparable.json examples/reports/incomplete.json examples/reports/pass.json
+include examples/reports/README.md examples/reports/contract.py examples/reports/v2/*.json
 include examples/results/README.md examples/results/check_storage.py examples/results/report_v2.py
 include examples/results/ci-writer.sql
 include examples/results/sql/*.sql

@@ -11,13 +11,13 @@
     "schema_version": {"const": 1},
     "visibility": {"enum": ["sanitized", "internal"]},
     "run_id": {"$ref": "#/$defs/label"},
-    "attempt": {"type": "integer", "minimum": 1},
+    "attempt": {"type": "integer", "minimum": 1, "maximum": 99999999999999999999999999999999999999},
     "tool": {
       "type": "object",
       "additionalProperties": false,
       "required": ["version", "revision"],
       "properties": {
-        "version": {"type": ["string", "null"], "minLength": 1},
+        "version": {"type": ["string", "null"], "pattern": "^[0-9][A-Za-z0-9.!+_-]*$"},
         "revision": {"type": ["string", "null"], "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"}
       }
     },

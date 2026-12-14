@@ -22,10 +22,13 @@ support before interpreting results. The reference reports show
 [PASS](../examples/reports/pass.json), [FAIL](../examples/reports/fail.json),
 [ERROR](../examples/reports/error.json) and
 [INCOMPLETE](../examples/reports/incomplete.json) using synthetic sessions.
+See the [shared contract examples](../examples/reports/README.md) for accepted
+and rejected input in both report versions.
 
 ## Provenance
 
-- `run_id` defaults to a new UUID. `attempt` defaults to 1. Use the same
+- `run_id` defaults to a new UUID. `attempt` is a positive integer of at most
+  38 digits and defaults to 1. Use the same
   pair for independently scheduled profiles in one run and increment the
   attempt on a retry. Within the run, identify a result by `(profile, test_id)`.
 - `tool.version` is the installed AccessDiff package version. It is

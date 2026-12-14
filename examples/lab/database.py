@@ -546,8 +546,14 @@ def remove(cursor, config, comment, foreign, *, require_empty_store=False):
 def verify_result_store(cursor, config, report):
     expected = []
     revisions = report["revisions"]
-    for row in report["results"]:
-        context = row["context"]
+    results = report["results"]
+    required_profiles = set(report["required_profiles"])
+    attempted = [row for row in results if row["status"] != "NOT_RUN"]
+    reported_profiles = {row["profile"] for row in attempted}
+    if report["selected_profile"] is not None:
+        reported_profiles.add(report["selected_profile"])
+    for row in results:
+        context = row["context"] or {}
         expected.append(
             (
                 report["status"],
@@ -563,14 +569,14 @@ def verify_result_store(cursor, config, report):
                 row["test_id"],
                 row["status"],
                 row["diagnostic"],
-                context["verified"],
-                context["secondary_roles_disabled"],
-                context["agent_activated"],
-                len(report["required_profiles"]),
-                0,
-                len(report["results"]),
-                len(report["results"]),
-                True,
+                context.get("verified"),
+                context.get("secondary_roles_disabled"),
+                context.get("agent_activated"),
+                len(required_profiles),
+                len(required_profiles - reported_profiles),
+                len(results),
+                len(attempted),
+                row["profile"] in reported_profiles,
             )
         )
     columns = (
@@ -605,8 +611,11 @@ def verify_result_store(cursor, config, report):
         valid_timestamp(imported) if version == 2 else imported is None,
         "The first import time does not match the stored report version",
     )
+    finished_at = report.get("finished_at")
+    if report["selected_profile"] is not None and not report["complete"]:
+        finished_at = None
     for source, row in zip(
-        sorted(report["results"], key=lambda item: (item["profile"], item["test_id"])),
+        sorted(results, key=lambda item: (item["profile"], item["test_id"])),
         rows,
         strict=True,
     ):
@@ -616,7 +625,7 @@ def verify_result_store(cursor, config, report):
             == (
                 version,
                 report.get("started_at"),
-                report.get("finished_at"),
+                finished_at,
                 imported,
                 runtime.get("python"),
                 runtime.get("connector"),
@@ -625,6 +634,17 @@ def verify_result_store(cursor, config, report):
             "Stored timestamps or runtime versions differ",
         )
     return len(rows), imported
+
+
+def verify_no_results(cursor, config, run_ids):
+    scope = config.scope("results")
+    placeholders = ", ".join("?" for _ in run_ids)
+    for view in (RESULTS, RESULTS_V2):
+        count = cursor.execute(
+            f"SELECT COUNT(*) FROM {scope}.{view} WHERE RUN_ID IN ({placeholders})",
+            tuple(run_ids),
+        ).fetchone()
+        require(count == (0,), "A rejected report produced result rows")
 
 
 def current_utc(cursor):
@@ -644,10 +664,14 @@ def verify_result_permissions(cursor, config, *, writer):
         denied(cursor, f"CALL {scope}.{IMPORT_V2}(?)", Error, ("{}",))
 
 
-def store_report(cursor, config, report):
+def import_report(cursor, config, report, *, version):
     payload = json.dumps(report, ensure_ascii=True, separators=(",", ":"))
-    procedure = IMPORT_V2 if report["schema_version"] == 2 else IMPORT
-    response = cursor.execute(
+    procedure = IMPORT_V2 if version == 2 else IMPORT
+    return cursor.execute(
         f"CALL {config.scope('results')}.{procedure}(?)", (payload,)
     ).fetchone()
+
+
+def store_report(cursor, config, report):
+    response = import_report(cursor, config, report, version=report["schema_version"])
     require(response == ("ACCEPTED",), "Result store rejected the report")
