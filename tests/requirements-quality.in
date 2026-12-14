@@ -1,0 +1,9 @@
+build
+coverage
+jsonschema
+mypy
+referencing
+ruff
+# Keep the build backend aligned with pyproject.toml.
+setuptools==84.2.1
+types-PyYAML

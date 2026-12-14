@@ -135,6 +135,7 @@ class PilotChecks(unittest.TestCase):
         for agent, secondary in (
             (True, '{"roles":"","value":""}'),
             (False, '{"roles":"","value":"ALL"}'),
+            (False, None),
         ):
             with self.subTest(agent=agent, secondary=secondary):
                 cursor = self.make_cursor(PROFILE, agent, REFERENCE_VALUE, secondary)

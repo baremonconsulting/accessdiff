@@ -95,6 +95,8 @@ def github_id_token(account: str) -> str:
 
 
 def secondary_roles_disabled(raw: str | None) -> bool:
+    if raw is None:
+        return False
     try:
         roles = json.loads(raw)
     except (TypeError, ValueError):
