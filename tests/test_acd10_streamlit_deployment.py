@@ -70,6 +70,9 @@ class FirstDeploymentTest(unittest.TestCase):
             if args[1:3] == ["streamlit", "get-url"]:
                 self.assertEqual(command, APP)
                 return json.dumps({"message": APP_URL})
+            if args[1:3] == ["streamlit", "execute"]:
+                self.assertEqual(command, APP)
+                return json.dumps({"message": f"Streamlit {APP} executed."})
             if command.startswith("SELECT UPPER"):
                 context = {
                     f"{key.upper()}_NAME": value for key, value in PROFILE.items()
@@ -151,10 +154,10 @@ class FirstDeploymentTest(unittest.TestCase):
             patch.object(session, "github_id_token", return_value="fixture-oidc-token"),
             redirect_stdout(output),
         ):
-            rejected_update = operation == "update" and (
-                revision != REVISION or wrong_owner or change_grants
+            rejected_existing_target = operation in ("update", "smoke") and (
+                revision != REVISION or wrong_owner
             )
-            if occupied or wrong_role or rejected_update:
+            if occupied or wrong_role or rejected_existing_target or change_grants:
                 with self.assertRaisesRegex(
                     SystemExit, "ACD-10 deployment check failed"
                 ):
@@ -220,6 +223,24 @@ class FirstDeploymentTest(unittest.TestCase):
         calls, output = self.run_workflow("update", change_grants=True)
         self.assertTrue(any(call[:2] == ["streamlit", "deploy"] for call in calls))
         self.assertEqual(output, "")
+
+    def test_smoke_executes_the_existing_app_after_live_readback(self):
+        calls, output = self.run_workflow("smoke")
+        self.assertEqual(calls[-1][:3], ["streamlit", "execute", APP])
+        self.assertIn(
+            f"SHOW GRANTS ON STREAMLIT {APP}", [call[2] for call in calls[:-1]]
+        )
+        self.assertFalse(any(call[:2] == ["streamlit", "deploy"] for call in calls))
+        self.assertTrue(json.loads(output)["headless_startup"])
+
+    def test_smoke_checks_the_approved_revision_and_owner_before_execution(self):
+        for conditions in ({"revision": ""}, {"wrong_owner": True}):
+            with self.subTest(**conditions):
+                calls, output = self.run_workflow("smoke", **conditions)
+                self.assertFalse(
+                    any(call[:2] == ["streamlit", "execute"] for call in calls)
+                )
+                self.assertEqual(output, "")
 
     def test_manifest_uses_the_warehouse_default_python(self):
         manifest = (ROOT / "examples/streamlit/environment.yml").read_text()
