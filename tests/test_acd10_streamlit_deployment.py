@@ -1,0 +1,167 @@
+"""Verify first deployment and read-only recovery with synthetic Snowflake replies."""
+
+import hashlib
+import io
+import json
+import os
+import runpy
+import sys
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
+
+from baremon_access_regression import session
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PROFILE = {
+    "account": "EXAMPLE_ORG-EXAMPLE_ACCOUNT",
+    "user": "EXAMPLE_CI_DEPLOYER",
+    "role": "EXAMPLE_VIEWER_OWNER",
+    "database": "EXAMPLE_RESULTS",
+    "schema": "REPORTING",
+    "warehouse": "EXAMPLE_VIEWER_WH",
+}
+APP = "EXAMPLE_RESULTS.REPORTING.BAREMON_ACCESS_VIEWER"
+APP_URL = (
+    "https://app.snowflake.com/example_org/example_account/"
+    "#/streamlit-apps/EXAMPLE_RESULTS.REPORTING.BAREMON_ACCESS_VIEWER"
+)
+
+
+class FirstDeploymentTest(unittest.TestCase):
+    def run_workflow(self, operation, *, occupied=False, wrong_role=False):
+        helper = runpy.run_path(str(ROOT / ".github/scripts/deploy_acd10_streamlit.py"))
+        start = helper["main"]
+        private_profile = json.dumps(PROFILE, sort_keys=True, separators=(",", ":"))
+        start.__globals__["PROFILE_DIGEST"] = hashlib.sha256(
+            private_profile.encode()
+        ).hexdigest()
+
+        calls = []
+
+        def fake_command(args, source, environment=None):
+            if args[:2] == ["git", "rev-parse"]:
+                return helper["SOURCE_REVISION"]
+            if args[:2] == ["git", "status"]:
+                return ""
+            if args[1:] == ["--version"]:
+                return f"Snowflake CLI version: {helper['CLI_VERSION']}"
+            calls.append(args[1:])
+            self.assertEqual(environment["SNOWFLAKE_TOKEN"], "fixture-oidc-token")
+            self.assertNotIn("ACTIONS_ID_TOKEN_REQUEST_TOKEN", environment)
+            self.assertIn("NONE", args)
+            command = args[3]
+            if args[1:3] == ["streamlit", "deploy"]:
+                self.assertNotIn("--replace", args)
+                return json.dumps({"message": helper["DEPLOY_MESSAGE"] + APP_URL})
+            if args[1:3] == ["streamlit", "get-url"]:
+                self.assertEqual(command, APP)
+                return json.dumps({"message": APP_URL})
+            if command.startswith("SELECT UPPER"):
+                context = {
+                    f"{key.upper()}_NAME": value for key, value in PROFILE.items()
+                }
+                context["SECONDARY_ROLES"] = '{"roles":"","value":"NONE"}'
+                if wrong_role:
+                    context["ROLE_NAME"] = "FOREIGN_ROLE"
+                return json.dumps([context])
+            if command.startswith("SHOW VIEWS"):
+                return json.dumps([{"name": "RESULTS_V2", "is_secure": True}])
+            if command.startswith("SELECT RUN_ID"):
+                return json.dumps(
+                    [
+                        {
+                            "RUN_ID": f"snowflake-regression-{helper['RESULTS_ARCHIVE']}-{suffix}",
+                            "SCHEMA_VERSION": 2,
+                            "RUN_STATUS": status,
+                            "RESULT_COUNT": 3,
+                            "PROFILE_COUNT": 3,
+                        }
+                        for suffix, status in helper["ARCHIVE_STATUS"].items()
+                    ]
+                )
+            if command.startswith("SHOW STREAMLITS"):
+                return json.dumps(
+                    [{"name": "BAREMON_ACCESS_VIEWER"}] if occupied else []
+                )
+            if command == f"DESCRIBE STREAMLIT {APP}":
+                return json.dumps(
+                    [
+                        {
+                            "runtime_name": "SYSTEM$WAREHOUSE_RUNTIME",
+                            "main_file": "snowflake_app.py",
+                            "query_warehouse": PROFILE["warehouse"],
+                            "live_version_location_uri": f"snow://streamlit/{APP}/versions/live/",
+                        }
+                    ]
+                )
+            if command == f"SHOW GRANTS ON STREAMLIT {APP}":
+                return json.dumps(
+                    [
+                        {
+                            "privilege": "OWNERSHIP",
+                            "granted_to": "ROLE",
+                            "grantee_name": PROFILE["role"],
+                        }
+                    ]
+                )
+            raise AssertionError(f"Unexpected command: {args!r}")
+
+        start.__globals__["command"] = fake_command
+        environment = {
+            "GITHUB_EVENT_NAME": "workflow_dispatch",
+            "GITHUB_REF": "refs/heads/main",
+            "GITHUB_REPOSITORY_ID": "1490453653",
+            "GITHUB_REPOSITORY_OWNER_ID": "263133107",
+            "ACD10_SNOWFLAKE_DEPLOY_PROFILE": private_profile,
+            "ACD10_STREAMLIT_OPERATION": operation,
+            "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "fixture-request-token",
+        }
+        output = io.StringIO()
+        with (
+            patch.dict(os.environ, environment, clear=True),
+            patch.object(sys, "path", sys.path.copy()),
+            patch.object(session, "github_id_token", return_value="fixture-oidc-token"),
+            redirect_stdout(output),
+        ):
+            if occupied or wrong_role:
+                with self.assertRaisesRegex(
+                    SystemExit, "ACD-10 deployment check failed"
+                ):
+                    start(ROOT)
+            else:
+                start(ROOT)
+        self.assertNotIn("fixture-oidc-token", output.getvalue())
+        self.assertNotIn(APP_URL, output.getvalue())
+        return calls, output.getvalue()
+
+    def test_verify_collects_live_evidence_without_deploying(self):
+        calls, output = self.run_workflow("verify")
+        self.assertFalse(any(args[:2] == ["streamlit", "deploy"] for args in calls))
+        receipt = json.loads(output)
+        self.assertEqual(receipt["operation"], "verify")
+        self.assertEqual(receipt["runtime"], "SYSTEM$WAREHOUSE_RUNTIME")
+        self.assertEqual(
+            receipt["app_url_sha256"], hashlib.sha256(APP_URL.encode()).hexdigest()
+        )
+
+    def test_first_deployment_uses_the_reviewed_entity(self):
+        calls, output = self.run_workflow("deploy")
+        (deploy,) = [args for args in calls if args[:2] == ["streamlit", "deploy"]]
+        self.assertEqual(deploy[2], "regression_viewer")
+        self.assertEqual(json.loads(output)["operation"], "deploy")
+
+    def test_occupied_target_and_incorrect_role_stop_before_deployment(self):
+        for conditions in ({"occupied": True}, {"wrong_role": True}):
+            with self.subTest(**conditions):
+                calls, output = self.run_workflow("deploy", **conditions)
+                self.assertFalse(
+                    any(args[:2] == ["streamlit", "deploy"] for args in calls)
+                )
+                self.assertEqual(output, "")
+
+
+if __name__ == "__main__":
+    unittest.main()

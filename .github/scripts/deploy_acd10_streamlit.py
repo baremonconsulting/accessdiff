@@ -1,0 +1,261 @@
+"""Deploy or verify the reviewed ACD-10 Streamlit bundle."""
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+
+SOURCE_REVISION = "a0082b90cf64e14f3100a3be8741e309bcf0daec"
+PROFILE_DIGEST = "03c1c7f1f5bf9b8d376fc90b5f3d074f54b38bc9d88a14e60d504c83e8974047"
+CLI_VERSION = "3.34.0"
+APP_NAME = "BAREMON_ACCESS_VIEWER"
+RUNTIME = "SYSTEM$WAREHOUSE_RUNTIME"
+DEPLOY_MESSAGE = "Streamlit successfully deployed and available under "
+RESULTS_ARCHIVE = "49521477619"
+ARCHIVE_STATUS = {
+    "baseline": "PASS",
+    "row-loss": "FAIL",
+    "mask-loss": "FAIL",
+    "baseline-missing-profile": "INCOMPLETE",
+    "restored": "PASS",
+}
+
+
+def command(args, source, environment=None):
+    return subprocess.run(
+        args,
+        cwd=source,
+        env=environment,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    ).stdout
+
+
+def load_profile():
+    profile = json.loads(os.environ["ACD10_SNOWFLAKE_DEPLOY_PROFILE"])
+    encoded = json.dumps(profile, sort_keys=True, separators=(",", ":")).encode()
+    if hashlib.sha256(encoded).hexdigest() != PROFILE_DIGEST:
+        raise ValueError("Unexpected deployment profile")
+    return profile
+
+
+def verify_trigger():
+    expected = {
+        "GITHUB_EVENT_NAME": "workflow_dispatch",
+        "GITHUB_REF": "refs/heads/main",
+        "GITHUB_REPOSITORY_ID": "1490453653",
+        "GITHUB_REPOSITORY_OWNER_ID": "263133107",
+    }
+    if any(os.environ.get(key) != value for key, value in expected.items()):
+        raise ValueError("Unexpected workflow trigger")
+
+
+class Snow:
+    def __init__(self, source, profile, issue_token):
+        self.source = source
+        self.profile = profile
+        self.issue_token = issue_token
+        self.executable = Path(sys.executable).parent / "snow"
+        self.environment = {
+            key: value
+            for key, value in os.environ.items()
+            if not key.startswith(("SNOWFLAKE_", "ACTIONS_ID_TOKEN_REQUEST_"))
+            and key != "ACD10_SNOWFLAKE_DEPLOY_PROFILE"
+        }
+        self.environment.update(
+            {f"SNOWFLAKE_{key.upper()}": value for key, value in profile.items()}
+        )
+        self.environment.update(
+            SNOWFLAKE_AUTHENTICATOR="WORKLOAD_IDENTITY",
+            SNOWFLAKE_WORKLOAD_IDENTITY_PROVIDER="OIDC",
+        )
+
+    def run(self, *args):
+        environment = dict(
+            self.environment, SNOWFLAKE_TOKEN=self.issue_token(self.profile["account"])
+        )
+        return json.loads(
+            command(
+                [
+                    self.executable,
+                    *args,
+                    "--temporary-connection",
+                    "--secondary-roles",
+                    "NONE",
+                    "--format",
+                    "json",
+                    "--silent",
+                ],
+                self.source,
+                environment,
+            )
+        )
+
+    def query(self, statement):
+        return self.run("sql", "--query", statement)
+
+
+def verify_results(snow, namespace):
+    views = snow.query(f"SHOW VIEWS LIKE 'RESULTS_V2' IN SCHEMA {namespace}")
+    if not any(
+        row["name"] == "RESULTS_V2" and str(row["is_secure"]).lower() == "true"
+        for row in views
+    ):
+        raise ValueError("The secure results view is missing")
+
+    expected = {
+        f"snowflake-regression-{RESULTS_ARCHIVE}-{suffix}": status
+        for suffix, status in ARCHIVE_STATUS.items()
+    }
+    ids = ", ".join(f"'{run_id}'" for run_id in expected)
+    rows = snow.query(
+        "SELECT RUN_ID, SCHEMA_VERSION, RUN_STATUS, COUNT(*) AS RESULT_COUNT,"
+        " COUNT(DISTINCT PROFILE) AS PROFILE_COUNT"
+        f" FROM {namespace}.RESULTS_V2 WHERE RUN_ID IN ({ids}) AND ATTEMPT = 1"
+        " GROUP BY RUN_ID, SCHEMA_VERSION, RUN_STATUS"
+    )
+    actual = {
+        (
+            row["RUN_ID"],
+            row["SCHEMA_VERSION"],
+            row["RUN_STATUS"],
+            row["RESULT_COUNT"],
+            row["PROFILE_COUNT"],
+        )
+        for row in rows
+    }
+    if len(rows) != len(expected) or actual != {
+        (run_id, 2, status, 3, 3) for run_id, status in expected.items()
+    }:
+        raise ValueError("The approved V2 results archive did not match")
+
+
+def main(source):
+    phase = "workflow and revision"
+    try:
+        verify_trigger()
+        operation = os.environ.get("ACD10_STREAMLIT_OPERATION")
+        if operation not in ("deploy", "verify"):
+            raise ValueError("Unexpected deployment operation")
+        if command(["git", "rev-parse", "HEAD"], source).strip() != SOURCE_REVISION:
+            raise ValueError("Unexpected application source revision")
+        if command(["git", "status", "--porcelain"], source).strip():
+            raise ValueError("Unexpected changes in the application checkout")
+        sys.path.insert(0, str(source / "src"))
+        from baremon_access_regression.session import (
+            github_id_token,
+            secondary_roles_disabled,
+        )
+
+        phase = "deployment configuration"
+        profile = load_profile()
+        snow = Snow(source, profile, github_id_token)
+        if (
+            command([snow.executable, "--version"], source).strip()
+            != f"Snowflake CLI version: {CLI_VERSION}"
+        ):
+            raise ValueError("Unexpected Snowflake CLI version")
+
+        phase = "Snowflake context"
+        (context,) = snow.query(
+            "SELECT UPPER(CURRENT_ORGANIZATION_NAME() || '-' || CURRENT_ACCOUNT_NAME()) AS ACCOUNT_NAME,"
+            " CURRENT_USER() AS USER_NAME, CURRENT_ROLE() AS ROLE_NAME, CURRENT_DATABASE() AS DATABASE_NAME,"
+            " CURRENT_SCHEMA() AS SCHEMA_NAME, CURRENT_WAREHOUSE() AS WAREHOUSE_NAME,"
+            " TO_VARCHAR(CURRENT_SECONDARY_ROLES()) AS SECONDARY_ROLES"
+        )
+        if any(
+            context[f"{key.upper()}_NAME"] != value for key, value in profile.items()
+        ):
+            raise ValueError("Unexpected Snowflake context")
+        if not secondary_roles_disabled(context["SECONDARY_ROLES"]):
+            raise ValueError("Unexpected secondary roles")
+
+        namespace = f"{profile['database']}.{profile['schema']}"
+        app = f"{namespace}.{APP_NAME}"
+        phase = "approved results archive"
+        verify_results(snow, namespace)
+
+        if operation == "deploy":
+            phase = "first Streamlit deployment"
+            names = snow.query(
+                f"SHOW STREAMLITS LIKE '{APP_NAME}' IN SCHEMA {namespace}"
+            )
+            if any(item["name"] == APP_NAME for item in names):
+                raise ValueError("The target application already exists")
+            response = snow.run(
+                "streamlit",
+                "deploy",
+                "regression_viewer",
+                "--env",
+                f"query_warehouse={profile['warehouse']}",
+            )
+            message = response["message"]
+            if not message.startswith(DEPLOY_MESSAGE):
+                raise ValueError("Snowflake CLI did not return an application URL")
+            resource_url = message.removeprefix(DEPLOY_MESSAGE)
+        else:
+            phase = "live application URL"
+            resource_url = snow.run("streamlit", "get-url", app)["message"]
+
+        url = urlsplit(resource_url.strip())
+        if (
+            url.scheme != "https"
+            or url.username
+            or not (url.hostname or "").endswith(
+                (".snowflake.com", ".snowflakecomputing.com")
+            )
+            or unquote(url.fragment) != f"/streamlit-apps/{app}"
+        ):
+            raise ValueError("Snowflake CLI returned an unexpected application URL")
+
+        phase = "live metadata readback"
+        (metadata,) = snow.query(f"DESCRIBE STREAMLIT {app}")
+        if (
+            metadata["runtime_name"],
+            metadata["main_file"],
+            metadata["query_warehouse"],
+        ) != (RUNTIME, "snowflake_app.py", profile["warehouse"]):
+            raise ValueError("Unexpected live Streamlit runtime or warehouse")
+        live_stage = str(metadata["live_version_location_uri"]).lower().rstrip("/")
+        if not live_stage.startswith("snow://streamlit/") or not live_stage.endswith(
+            "/versions/live"
+        ):
+            raise ValueError("No versioned live stage")
+        ownership = snow.query(f"SHOW GRANTS ON STREAMLIT {app}")
+        owners = [
+            row["grantee_name"]
+            for row in ownership
+            if row["privilege"] == "OWNERSHIP" and row["granted_to"] == "ROLE"
+        ]
+        if owners != [profile["role"]]:
+            raise ValueError("Unexpected live Streamlit owner")
+    except Exception:
+        # Workflow logs are public. Keep provider replies, identifiers and authentication local to the job.
+        raise SystemExit(
+            f"ACD-10 deployment check failed at {phase}. Reconcile live state before retrying."
+        ) from None
+
+    print(
+        json.dumps(
+            {
+                "status": "ACD-10 live Streamlit metadata verified",
+                "source_revision": SOURCE_REVISION,
+                "snowflake_cli": CLI_VERSION,
+                "runtime": RUNTIME,
+                "operation": operation,
+                "reference_archive": RESULTS_ARCHIVE,
+                "schema_version": 2,
+                "app_url_sha256": hashlib.sha256(url.geturl().encode()).hexdigest(),
+            }
+        )
+    )
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]).resolve())

@@ -1,6 +1,7 @@
 include CHANGELOG.md CODE_OF_CONDUCT.md CONTRIBUTING.md SECURITY.md SUPPORT.md
 include snowflake.yml snowflake_app.py
 include .github/workflows/*.yml .github/actions/lab-setup/action.yml
+include .github/scripts/deploy_acd10_streamlit.py
 include .streamlit/config.toml
 include docs/*.md docs/run-report-v1.schema.json docs/run-report-v2.schema.json
 include examples/profiles.toml
@@ -20,4 +21,5 @@ include examples/streamlit/README.md examples/streamlit/*.py
 include examples/streamlit/environment.yml examples/streamlit/requirements.txt examples/streamlit/style.css
 include tests/check_public_artifacts.py tests/test_report_pipeline.py tests/requirements-*.txt tests/requirements-quality.in
 include tests/test_compare.py tests/test_diff_command.py
+include tests/test_acd10_streamlit_deployment.py
 include tests/local_result_store.py tests/streamlit/*.py
