@@ -14,7 +14,7 @@ from examples.results import report_v2
 from local_result_store import SQL, LocalSession, install_local_store, load_handler
 
 ROOT = Path(__file__).resolve().parents[2]
-APP = ROOT / "examples/streamlit/snowflake_app.py"
+APP = ROOT / "snowflake_app.py"
 REPORTS = ROOT / "examples/reports"
 
 

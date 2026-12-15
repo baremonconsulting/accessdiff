@@ -5,6 +5,8 @@ on:
     paths:
       - ".github/workflows/offline-streamlit.yml"
       - ".streamlit/config.toml"
+      - "snowflake.yml"
+      - "snowflake_app.py"
       - "examples/reports/**"
       - "examples/streamlit/**"
       - "src/baremon_access_regression/**"
@@ -17,6 +19,8 @@ on:
     paths:
       - ".github/workflows/offline-streamlit.yml"
       - ".streamlit/config.toml"
+      - "snowflake.yml"
+      - "snowflake_app.py"
       - "examples/reports/**"
       - "examples/streamlit/**"
       - "src/baremon_access_regression/**"

@@ -1,0 +1,21 @@
+definition_version: 2
+env:
+  query_warehouse: BAREMON_ACCESS_VIEWER_WH
+entities:
+  regression_viewer:
+    type: streamlit
+    identifier: BAREMON_ACCESS_VIEWER
+    title: Baremon Access Regression
+    query_warehouse: "<% ctx.env.query_warehouse %>"
+    runtime_name: SYSTEM$WAREHOUSE_RUNTIME
+    main_file: snowflake_app.py
+    artifacts:
+      - snowflake_app.py
+      - examples/streamlit/app.py
+      - examples/streamlit/snowflake_app.py
+      - examples/streamlit/stored_runs.py
+      - examples/streamlit/style.css
+      - src: examples/streamlit/environment.yml
+        dest: environment.yml
+      - src: src/baremon_access_regression/*.py
+        dest: baremon_access_regression/

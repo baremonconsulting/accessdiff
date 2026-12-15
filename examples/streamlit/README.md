@@ -37,13 +37,34 @@ and [the release roadmap](../../docs/roadmap.md).
 
 ## Stored runs in Snowflake
 
-For a Snowflake warehouse runtime, put a copy of
-`examples/streamlit/snowflake_app.py` in the application source root as
-`snowflake_app.py`. Keep `app.py`, `stored_runs.py`, and `style.css` under
-`examples/streamlit/` and copy `src/baremon_access_regression` into the root as the importable
-`baremon_access_regression/` source package. The entry point gets the active Snowpark session.
-The default resolves `RESULTS_V2` in the application's database and schema. The
-app owner's read access is to the approved secure view. [Entry point layout](https://docs.snowflake.com/en/sql-reference/sql/create-streamlit) · [Warehouse runtime](https://docs.snowflake.com/en/developer-guide/streamlit/migrations-and-upgrades/runtime-migration#code-changes) · [Owner's rights](https://docs.snowflake.com/en/developer-guide/streamlit/object-management/owners-rights)
+Use Snowflake CLI 3.34.0 with the [project definition](../../snowflake.yml). It
+explicitly selects `SYSTEM$WAREHOUSE_RUNTIME` and places the entry point and
+the [native dependency manifest](environment.yml) at the bundle root. The
+manifest selects Python 3.11 and Streamlit 1.52.2 from the Snowflake Anaconda
+channel. The viewer uses the active Snowpark session. [Entry point layout](https://docs.snowflake.com/en/sql-reference/sql/create-streamlit) · [Warehouse dependencies](https://docs.snowflake.com/en/developer-guide/streamlit/app-development/dependency-management#managing-dependencies-for-warehouse-runtimes)
+
+Prepare a connection named `app_owner` that selects the application database,
+schema, and a dedicated owner role. Make the approved secure `RESULTS_V2` view
+available in that schema. Grant the owner `SELECT` on that view, `USAGE` on
+the application database, schema, and query warehouse, and `CREATE STREAMLIT`
+in the schema. Snowflake CLI deploys to the app's managed live-version stage.
+The viewer reads `RESULTS_V2` through the app owner's active Snowpark session.
+[Privileges](https://docs.snowflake.com/en/developer-guide/streamlit/object-management/privileges) · [Owner's rights](https://docs.snowflake.com/en/developer-guide/streamlit/object-management/owners-rights)
+
+Run from the repository root with the approved query warehouse name.
+
+```bash
+snow --version
+snow streamlit deploy regression_viewer --connection app_owner --secondary-roles NONE \
+  --env query_warehouse=BAREMON_ACCESS_VIEWER_WH
+```
+
+Record the app URL and CLI version. Run `DESCRIBE STREAMLIT BAREMON_ACCESS_VIEWER`
+in the application schema and verify `runtime_name` is `SYSTEM$WAREHOUSE_RUNTIME`
+and that the live version has a stage URI.
+Grant a separate viewer role `USAGE` on the app, database, and schema. Verify
+the app in Snowsight as an ordinary viewer, and confirm the owner role reads
+the approved secure view. [Runtime readback](https://docs.snowflake.com/en/sql-reference/sql/desc-streamlit) · [Viewer privileges](https://docs.snowflake.com/en/developer-guide/streamlit/object-management/privileges#privileges-required-to-view-a-streamlit-app)
 
 The catalog lists attempt identity, status, version, and start time. It sorts
 newest known starts first and labels unknown start times. **Refresh runs** reads
