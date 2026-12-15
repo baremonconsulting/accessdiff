@@ -1,11 +1,11 @@
-"""Review the repository's synthetic AccessDiff reports in Streamlit."""
+"""Review the repository's synthetic Baremon Access Regression reports in Streamlit."""
 
 from collections import Counter
 from pathlib import Path
 
 import streamlit as st
 
-from accessdiff.compare import (
+from baremon_access_regression.compare import (
     CaseOutcome,
     Change,
     ComparisonReport,
@@ -111,9 +111,11 @@ def show_detail(
 
 
 def show_page(source: str) -> None:
-    st.set_page_config(page_title="AccessDiff | Run comparison", layout="wide")
+    st.set_page_config(
+        page_title="Baremon Access Regression | Run comparison", layout="wide"
+    )
     st.html(STYLE)
-    st.title("AccessDiff")
+    st.title("Baremon Access Regression")
     st.markdown("Compare Snowflake access test runs before changing a policy.")
     st.caption(source)
 

@@ -7,4 +7,4 @@ CREATE TABLE RUN_REPORT_ARTIFACTS_V1 (
   PLAN_SHA256   VARCHAR(64),
   REPORT        VARIANT NOT NULL
 )
-COMMENT = 'AccessDiff v1 sanitized report artifacts';
+COMMENT = 'Baremon Access Regression v1 sanitized report artifacts';

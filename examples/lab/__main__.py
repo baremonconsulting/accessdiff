@@ -1,4 +1,4 @@
-"""Provision and exercise the AccessDiff synthetic Snowflake lab."""
+"""Provision and exercise the Baremon Access Regression synthetic Snowflake lab."""
 
 import argparse
 import logging

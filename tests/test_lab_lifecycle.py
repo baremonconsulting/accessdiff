@@ -10,14 +10,21 @@ from itertools import count
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+import yaml
 from jsonschema import Draft202012Validator, FormatChecker
 
-from accessdiff.session import CONTEXT_SQL
-from accessdiff.suite import load_suite
+from baremon_access_regression.session import CONTEXT_SQL
+from baremon_access_regression.suite import load_suite
 
 from examples.lab import database, run
 from examples.lab.__main__ import main as lab_main
-from examples.lab.config import Config, LabError, READER_TYPES, bootstrap_sql
+from examples.lab.config import (
+    ENVIRONMENTS,
+    Config,
+    LabError,
+    READER_TYPES,
+    bootstrap_sql,
+)
 from examples.results import report_v2
 from local_result_store import SQL, LocalSession, install_local_store, load_handler
 from test_report_storage import ROOT
@@ -84,13 +91,47 @@ class LabConfigTests(unittest.TestCase):
             script,
         )
 
+    def test_github_job_environments_match_bootstrapped_oidc_subjects(self):
+        config = Config.load(CONFIG_TEXT)
+        workflows = ROOT / ".github/workflows"
+        lifecycle = yaml.load(
+            (workflows / "lab-lifecycle.yml").read_text(),
+            Loader=yaml.BaseLoader,
+        )["jobs"]
+        phase = yaml.load(
+            (workflows / "lab-phase.yml").read_text(),
+            Loader=yaml.BaseLoader,
+        )["jobs"]
+        self.assertEqual(
+            {job["environment"] for job in lifecycle.values() if "environment" in job},
+            {ENVIRONMENTS["owner"], ENVIRONMENTS["results_viewer"]},
+        )
+        self.assertEqual(phase["policy"]["environment"], ENVIRONMENTS["owner"])
+        self.assertEqual(
+            phase["persist"]["environment"], ENVIRONMENTS["results_writer"]
+        )
+        self.assertEqual(phase["profiles"]["environment"], "${{ matrix.environment }}")
+        self.assertEqual(
+            {
+                entry["profile"]: entry["environment"]
+                for entry in phase["profiles"]["strategy"]["matrix"]["include"]
+            },
+            {identity: ENVIRONMENTS[identity] for identity in READER_TYPES},
+        )
+        for identity, environment in ENVIRONMENTS.items():
+            self.assertEqual(
+                config.subject(identity),
+                f"repo:example@123456/baremon-access-regression@789012:environment:{environment}",
+            )
+
     def test_external_or_ambiguous_names_are_rejected(self):
         for changed in (
             CONFIG_TEXT.replace('fixture = "REFERENCE"', 'fixture = "REPORTING"'),
             CONFIG_TEXT.replace('fixture = "REFERENCE"', 'fixture = "PUBLIC"'),
-            CONFIG_TEXT.replace('ACCESSDIFF_LAB_EXAMPLE_OWNER"', 'ACCOUNTADMIN"'),
+            CONFIG_TEXT.replace('BAREMON_ACCESS_LAB_EXAMPLE_OWNER"', 'ACCOUNTADMIN"'),
             CONFIG_TEXT.replace(
-                'ACCESSDIFF_LAB_EXAMPLE_CI_WRITER"', 'ACCESSDIFF_LAB_EXAMPLE_CI_OWNER"'
+                'BAREMON_ACCESS_LAB_EXAMPLE_CI_WRITER"',
+                'BAREMON_ACCESS_LAB_EXAMPLE_CI_OWNER"',
             ),
             CONFIG_TEXT.replace('"123456"', '"123\n456"'),
         ):
@@ -111,7 +152,7 @@ class LabConfigTests(unittest.TestCase):
             "GITHUB_REPOSITORY_OWNER_ID": config.owner_id,
             "LAB_EXPECTED_REVISION": "a" * 40,
             "LAB_CONFIG_SHA256": config.fingerprint,
-            "ACCESSDIFF_LAB_CONFIG": CONFIG_TEXT,
+            "SNOWFLAKE_REGRESSION_LAB_CONFIG": CONFIG_TEXT,
         }
         with patch.dict("os.environ", env, clear=True):
             self.assertEqual(run.Run.from_env().load_config(), config)
@@ -210,8 +251,14 @@ class LabLifecycleTests(unittest.TestCase):
                 ]  # Same mismatch code, wrong missing ticket.
             connection, cursor = self.fake_reader(profile, rows)
             with (
-                patch("accessdiff.runner.connect_profile", return_value=connection),
-                patch("accessdiff.runner.runtime_versions", return_value=RUNTIME),
+                patch(
+                    "baremon_access_regression.runner.connect_profile",
+                    return_value=connection,
+                ),
+                patch(
+                    "baremon_access_regression.runner.runtime_versions",
+                    return_value=RUNTIME,
+                ),
                 patch.object(run, "metadata", return_value=RUNTIME),
             ):
                 if wrong:
@@ -256,7 +303,7 @@ class LabLifecycleTests(unittest.TestCase):
             @contextmanager
             def storage_session(config, identity, tag):
                 self.assertEqual(config, self.config)
-                self.assertTrue(tag.startswith("AccessDiffLab:123:1:"))
+                self.assertTrue(tag.startswith("snowflake-regression:123:1:"))
                 identities.append(identity)
                 cursor = Mock()
 
@@ -304,7 +351,7 @@ class LabLifecycleTests(unittest.TestCase):
                 missing = connection.execute(
                     "SELECT RUN_STATUS, MISSING_PROFILE_COUNT, PROFILE, TEST_STATUS "
                     "FROM RESULTS_V2 WHERE RUN_ID = ? AND ATTEMPT = 1 ORDER BY PROFILE",
-                    ("lab-123-baseline-missing-profile",),
+                    ("snowflake-regression-123-baseline-missing-profile",),
                 ).fetchall()
                 self.assertEqual(
                     missing,

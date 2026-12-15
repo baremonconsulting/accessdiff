@@ -8,8 +8,8 @@ from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from accessdiff.cli import main
-from accessdiff.compare import compare_runs, read_report
+from baremon_access_regression.cli import main
+from baremon_access_regression.compare import compare_runs, read_report
 
 REPORTS = Path(__file__).resolve().parents[1] / "examples" / "reports"
 

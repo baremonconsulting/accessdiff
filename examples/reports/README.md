@@ -1,6 +1,6 @@
 # Synthetic run report examples
 
-The V1 JSON files and their counterparts in [`v2`](v2/) exercise the same outcomes. They include a pass, a measured regression, a query error, an incomplete profile selection, and a regression with a different data revision. The offline Streamlit demo and `accessdiff diff` compare both versions. The additional [masking example](v2/mask-loss.json) shows a regression limited to the agent profile.
+The V1 JSON files and their counterparts in [`v2`](v2/) exercise the same outcomes. They include a pass, a measured regression, a query error, an incomplete profile selection, and a regression with a different data revision. The offline Streamlit demo and `baremon-access-regression diff` compare both versions. The additional [masking example](v2/mask-loss.json) shows a regression limited to the agent profile.
 
 [`contract.py`](contract.py) derives rejected inputs from the published examples. The cases cover repeated test identities, missing planned profiles, unsupported versions, undeclared source fields and query IDs in sanitized reports. They also cover invalid attempt numbers, incompatible profile selection, and V2 timing and runtime invariants.
 

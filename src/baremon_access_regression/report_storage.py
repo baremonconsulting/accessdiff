@@ -4,8 +4,8 @@ import json
 import re
 from collections.abc import Mapping, Sequence
 
-from accessdiff.report import RunSummary, RunSummaryV2
-from accessdiff.session import Cursor
+from baremon_access_regression.report import RunSummary, RunSummaryV2
+from baremon_access_regression.session import Cursor
 
 IMPORT_PROCEDURES = {1: "INGEST_RUN_REPORT_V1", 2: "INGEST_RUN_REPORT_V2"}
 RESULT_SCOPE = re.compile(r"[A-Z][A-Z0-9_]{0,62}\.[A-Z][A-Z0-9_]{0,62}")

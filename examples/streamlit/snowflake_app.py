@@ -1,4 +1,4 @@
-"""Compare stored AccessDiff attempts in a Snowflake warehouse runtime."""
+"""Compare stored Baremon Access Regression attempts in a Snowflake warehouse runtime."""
 
 import streamlit as st
 

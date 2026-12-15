@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest an improvement to AccessDiff.
+description: Suggest an improvement to Baremon Access Regression.
 body:
   - type: textarea
     id: use-case

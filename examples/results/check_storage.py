@@ -1,4 +1,4 @@
-"""Verify the ACD-7 result store in the disposable Snowflake lab."""
+"""Verify the versioned result store in the disposable Snowflake lab."""
 
 import argparse
 import copy
@@ -12,20 +12,20 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from threading import Barrier
 
-from accessdiff.session import secondary_roles_disabled
+from baremon_access_regression.session import secondary_roles_disabled
 
 SQL = Path(__file__).with_name("sql")
 REPORTS = Path(__file__).resolve().parents[1] / "reports"
-WAREHOUSE = "ACCESSDIFF_ACD4_WH"
-OWNER = "ACCESSDIFF_ACD7_OWNER"
-WRITER = "ACCESSDIFF_ACD7_WRITER"
-VIEWER = "ACCESSDIFF_ACD7_VIEWER"
-LAB_READER = "ACCESSDIFF_ACD4_READER"
-PROC = "ACCESSDIFF_ACD7.REPORTING.INGEST_RUN_REPORT_V1"
-RESULTS = "ACCESSDIFF_ACD7.REPORTING.RESULTS_V1"
-ARTIFACTS = "ACCESSDIFF_ACD7.REPORTING.RUN_REPORT_ARTIFACTS_V1"
-PRIVATE_FIELDS = "ACCESSDIFF_ACD7.REPORTING.RUN_REPORT_FIELDS_V1"
-TICKETS = "ACCESSDIFF_ACD4.REFERENCE.TICKETS"
+WAREHOUSE = "BAREMON_ACCESS_REFERENCE_WH"
+OWNER = "BAREMON_ACCESS_RESULTS_OWNER"
+WRITER = "BAREMON_ACCESS_RESULTS_WRITER"
+VIEWER = "BAREMON_ACCESS_RESULTS_VIEWER"
+LAB_READER = "BAREMON_ACCESS_REFERENCE_READER"
+PROC = "BAREMON_ACCESS_RESULTS.REPORTING.INGEST_RUN_REPORT_V1"
+RESULTS = "BAREMON_ACCESS_RESULTS.REPORTING.RESULTS_V1"
+ARTIFACTS = "BAREMON_ACCESS_RESULTS.REPORTING.RUN_REPORT_ARTIFACTS_V1"
+PRIVATE_FIELDS = "BAREMON_ACCESS_RESULTS.REPORTING.RUN_REPORT_FIELDS_V1"
+TICKETS = "BAREMON_ACCESS_REFERENCE.REFERENCE.TICKETS"
 COLUMNS = """RUN_ID, ATTEMPT, PREVIOUS_ATTEMPT, SCHEMA_VERSION, TOOL_VERSION,
 TOOL_REVISION, DATA_REVISION, EXPECTATIONS_REVISION, BASELINE_POLICY_REVISION,
 POLICY_REVISION, CONTEXT_REVISION, RUN_STATUS, COMPLETE, RUN_DIAGNOSTIC,
@@ -75,7 +75,7 @@ def session(connect, config, role, tag, account):
         closing(
             connect(
                 **dict(config, role=role, warehouse=WAREHOUSE),
-                application="AccessDiff_acd7_proof",
+                application="BAREMON_ACCESS_RESULTS_PROOF",
                 paramstyle="qmark",
                 login_timeout=25,
                 network_timeout=80,
@@ -221,7 +221,9 @@ def provision(connect, config, tag, account):
         require(object_exists(admin, f"SHOW WAREHOUSES LIKE '{WAREHOUSE}'", WAREHOUSE))
         require(
             not object_exists(
-                admin, "SHOW DATABASES LIKE 'ACCESSDIFF_ACD7'", "ACCESSDIFF_ACD7"
+                admin,
+                "SHOW DATABASES LIKE 'BAREMON_ACCESS_RESULTS'",
+                "BAREMON_ACCESS_RESULTS",
             )
         )
         for role in (OWNER, WRITER, VIEWER):
@@ -232,7 +234,7 @@ def provision(connect, config, tag, account):
             for cursor in admin.connection.execute_stream(script, remove_comments=True):
                 cursor.close()
     with session(connect, config, OWNER, tag, account) as owner:
-        owner.execute("USE SCHEMA ACCESSDIFF_ACD7.REPORTING")
+        owner.execute("USE SCHEMA BAREMON_ACCESS_RESULTS.REPORTING")
         for name in (
             "10-report-artifacts-v1.sql",
             "20-ingest-report-v1.sql",
@@ -282,12 +284,12 @@ def main():
             "connection_name": args.connection,
             "connections_file_path": str(connections_file),
         }
-        label = "acd7-" + uuid.uuid4().hex
+        label = "result-store-check-" + uuid.uuid4().hex
         tag = label + "-verification"
         if args.provision:
             phase = "lab provisioning"
             provision(connect, config, tag, expected_account)
-            print("PASS installed ACD-7 result objects")
+            print("PASS installed versioned result objects")
             return 0
         phase = "Snowflake result store verification"
         prove(connect, DatabaseError, config, tag, label, expected_account)

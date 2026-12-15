@@ -9,7 +9,7 @@ from types import ModuleType
 
 from streamlit.testing.v1 import AppTest
 
-from accessdiff.compare import compare_runs, read_report
+from baremon_access_regression.compare import compare_runs, read_report
 from examples.results import report_v2
 from local_result_store import SQL, LocalSession, install_local_store, load_handler
 

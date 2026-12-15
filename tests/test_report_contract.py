@@ -7,9 +7,9 @@ from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from accessdiff.compare import read_report
-from accessdiff.report import RunReport
-from accessdiff.suite import load_suite
+from baremon_access_regression.compare import read_report
+from baremon_access_regression.report import RunReport
+from baremon_access_regression.suite import load_suite
 from check_public_artifacts import report_validator
 from examples.reference import ci_run
 from examples.reports.contract import REPORT_VERSIONS, scoped_examples

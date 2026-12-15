@@ -14,9 +14,9 @@ from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from accessdiff.profiles import ACCOUNT, validate_profiles
-from accessdiff.report import TOOL_REVISION, RunReport
-from accessdiff.report_assembly import (
+from baremon_access_regression.profiles import ACCOUNT, validate_profiles
+from baremon_access_regression.report import TOOL_REVISION, RunReport
+from baremon_access_regression.report_assembly import (
     EXIT_NAME,
     REPORT_NAME,
     assemble_profiles,
@@ -24,10 +24,14 @@ from accessdiff.report_assembly import (
     report_digest,
     unique_object,
 )
-from accessdiff.report_storage import store_report
-from accessdiff.runner import EXIT_CODES, run
-from accessdiff.session import github_id_token, github_oidc_audience, verify_context
-from accessdiff.suite import load_suite
+from baremon_access_regression.report_storage import store_report
+from baremon_access_regression.runner import EXIT_CODES, run
+from baremon_access_regression.session import (
+    github_id_token,
+    github_oidc_audience,
+    verify_context,
+)
+from baremon_access_regression.suite import load_suite
 
 from examples.reference import check_phase
 
@@ -37,16 +41,16 @@ AGENT_FLAGS = {
     name: kind == "SERVICE_AGENT" for name, (_, kind) in check_phase.IDENTITIES.items()
 }
 WRITER_PROFILE = "results_writer"
-WRITER_OIDC_SUBJECT = "repo:baremonconsulting@263133107/accessdiff@1490453653:environment:acd8-results-writer"
+WRITER_ENVIRONMENT = "snowflake-reference-results-writer"
 WRITER_SCOPE = {
-    "user": "ACCESSDIFF_ACD8_CI_WRITER",
+    "user": "BAREMON_ACCESS_REFERENCE_CI_WRITER",
     "user_type": "SERVICE",
-    "role": "ACCESSDIFF_ACD7_WRITER",
-    "warehouse": "ACCESSDIFF_ACD4_WH",
-    "database": "ACCESSDIFF_ACD7",
+    "role": "BAREMON_ACCESS_RESULTS_WRITER",
+    "warehouse": "BAREMON_ACCESS_REFERENCE_WH",
+    "database": "BAREMON_ACCESS_RESULTS",
     "schema": "REPORTING",
 }
-CONTEXT_REVISION = "acd4-wif-profiles-v1"
+CONTEXT_REVISION = "snowflake-reference-profiles-v1"
 
 
 @dataclass(frozen=True)
@@ -61,16 +65,16 @@ class Invocation:
         run = os.environ["GITHUB_RUN_ID"]
         attempt = os.environ["GITHUB_RUN_ATTEMPT"]
         revision = os.environ["GITHUB_SHA"]
-        phase = os.environ["ACCESSDIFF_REFERENCE_PHASE"]
+        phase = os.environ["SNOWFLAKE_REFERENCE_PHASE"]
         if not re.fullmatch(r"[1-9][0-9]{0,37}:[1-9][0-9]{0,37}", f"{run}:{attempt}"):
             raise ValueError("Invalid run identity")
         if not TOOL_REVISION.fullmatch(revision) or phase not in PHASES:
             raise ValueError("Invalid source revision or reference phase")
-        return cls(f"acd8-{run}", int(attempt), revision, phase)
+        return cls(f"snowflake-reference-{run}", int(attempt), revision, phase)
 
     @property
     def query_tag(self):
-        return f"ACD8:{self.run_id}:{self.attempt}:{self.phase}"
+        return f"{self.run_id}:{self.attempt}:{self.phase}"
 
     def report(self, path, selected=None):
         suite = load_suite(SUITE)
@@ -82,7 +86,7 @@ class Invocation:
         )
         context = CONTEXT_REVISION
         if self.phase == "operational_error":
-            context = "acd4-wif-context-error-v1"
+            context = "snowflake-reference-context-error-v1"
         report = RunReport(
             path,
             run_id=self.run_id,
@@ -103,8 +107,8 @@ def collect(invocation, name, directory):
     if not report.write():
         return 2
     try:
-        # The existing ACD-4 secret contains exactly this profile.
-        document = os.environ.pop("ACCESSDIFF_PROFILE_TOML", "")
+        # The environment secret contains exactly this profile.
+        document = os.environ.pop("SNOWFLAKE_REFERENCE_PROFILE_TOML", "")
         profile = check_phase.select_profile(document, name)
         if invocation.phase == "operational_error" and name == "a_service":
             # Use the real WIF identity and query. Require the opposite agent
@@ -134,7 +138,7 @@ def read_report(expected, *, expected_sha256=None):
     return report
 
 
-def assemble(invocation, incoming, destination, *, prefix="acd8"):
+def assemble(invocation, incoming, destination, *, prefix="reference"):
     planned = invocation.report(destination)
     artifacts = {
         profile: incoming / f"{prefix}-profile-{profile}-{planned.attempt}"
@@ -148,7 +152,7 @@ def assemble(invocation, incoming, destination, *, prefix="acd8"):
 
 def render_summary(invocation, report, profile_states):
     message = [
-        f"## AccessDiff reference run — {report['status']}",
+        f"## Baremon Access Regression reference run — {report['status']}",
         "",
         f"Run {report['run_id']}, attempt {report['attempt']}, phase {invocation.phase}.",
         f"Source revision `{report['tool']['revision']}`.",
@@ -199,9 +203,17 @@ def writer_oidc_diagnostic(token, account):
     if isinstance(audience, str):
         audience = [audience]
     expected_audience = github_oidc_audience(account)
+    owner, _, repository = os.environ.get("GITHUB_REPOSITORY", "").partition("/")
+    owner_id = os.environ.get("GITHUB_REPOSITORY_OWNER_ID")
+    repo_id = os.environ.get("GITHUB_REPOSITORY_ID")
+    subject = (
+        f"repo:{owner}@{owner_id}/{repository}@{repo_id}:environment:{WRITER_ENVIRONMENT}"
+        if owner and repository and owner_id and repo_id
+        else None
+    )
     matches = {
         "iss": claims.get("iss") == "https://token.actions.githubusercontent.com",
-        "sub": claims.get("sub") == WRITER_OIDC_SUBJECT,
+        "sub": subject is not None and claims.get("sub") == subject,
         "aud": isinstance(audience, list) and expected_audience in audience,
     }
     checks = ", ".join(
@@ -237,7 +249,7 @@ def persist(invocation, path, *, expected_sha256=None):
         ).summary()
         phase = "writer profile"
         profile = writer_profile(
-            tomllib.loads(os.environ.pop("ACCESSDIFF_PROFILE_TOML", ""))
+            tomllib.loads(os.environ.pop("SNOWFLAKE_REFERENCE_PROFILE_TOML", ""))
         )
         phase = "Snowflake connector"
         import snowflake.connector

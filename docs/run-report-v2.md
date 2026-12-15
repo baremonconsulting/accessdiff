@@ -5,8 +5,8 @@ YAML suite can produce this report. Use a new report filename as in the
 [V1 example](run-report-v1.md).
 
 ```bash
-private_dir="$HOME/.config/accessdiff"
-accessdiff test examples/reference/expectations-v2.yaml \
+private_dir="$HOME/.config/baremon-access-regression"
+baremon-access-regression test examples/reference/expectations-v2.yaml \
   --profiles "$private_dir/profiles.toml" --connections "$private_dir/connections.toml" \
   --report "$private_dir/report-example-42-v2.json" --report-version 2
 ```

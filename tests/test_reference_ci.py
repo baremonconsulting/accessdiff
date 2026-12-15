@@ -13,11 +13,11 @@ from unittest.mock import Mock, patch
 
 import yaml
 
-from accessdiff.report import CaseResult
+from baremon_access_regression.report import CaseResult
 from examples.reference import check_phase, ci_run
 
 ROOT = check_phase.FIXTURE.parents[1]
-INVOCATION = ci_run.Invocation("acd8-1234", 2, "f" * 40, "baseline")
+INVOCATION = ci_run.Invocation("snowflake-reference-1234", 2, "f" * 40, "baseline")
 CASES = check_phase.load_suite(ci_run.SUITE)["tests"]
 
 
@@ -36,7 +36,7 @@ class TrustedWorkflowTests(unittest.TestCase):
         self.writer = {"account": "EXAMPLE_ORG-EXAMPLE_ACCOUNT", **ci_run.WRITER_SCOPE}
 
     def write_shard(self, profile, result, invocation=INVOCATION, *, marker=True):
-        directory = self.reports / f"acd8-profile-{profile}-{invocation.attempt}"
+        directory = self.reports / f"reference-profile-{profile}-{invocation.attempt}"
         directory.mkdir(parents=True)
         report = invocation.report(directory / ci_run.REPORT_NAME, profile)
         if result is not None:
@@ -144,7 +144,7 @@ class TrustedWorkflowTests(unittest.TestCase):
             patch.dict(
                 os.environ,
                 {
-                    "ACCESSDIFF_PROFILE_TOML": profile_toml(
+                    "SNOWFLAKE_REFERENCE_PROFILE_TOML": profile_toml(
                         ci_run.WRITER_PROFILE, self.writer
                     )
                 },
@@ -158,7 +158,7 @@ class TrustedWorkflowTests(unittest.TestCase):
         binding = cursor.execute.call_args.args[1]
         self.assertEqual(
             cursor.execute.call_args.args[0],
-            "CALL ACCESSDIFF_ACD7.REPORTING.INGEST_RUN_REPORT_V1(?)",
+            "CALL BAREMON_ACCESS_RESULTS.REPORTING.INGEST_RUN_REPORT_V1(?)",
         )
         self.assertEqual(json.loads(binding[0]), report)
         self.assertEqual(
@@ -227,10 +227,11 @@ class TrustedWorkflowTests(unittest.TestCase):
         with (
             patch.dict(
                 os.environ,
-                {"ACCESSDIFF_PROFILE_TOML": profile_toml("a_service", reader)},
+                {"SNOWFLAKE_REFERENCE_PROFILE_TOML": profile_toml("a_service", reader)},
             ),
             patch(
-                "accessdiff.runner.connect_profile", return_value=connection
+                "baremon_access_regression.runner.connect_profile",
+                return_value=connection,
             ) as login,
             redirect_stderr(io.StringIO()),
             redirect_stdout(io.StringIO()),
@@ -258,8 +259,10 @@ class TrustedWorkflowTests(unittest.TestCase):
             "GITHUB_RUN_ID": "1234",
             "GITHUB_RUN_ATTEMPT": "2",
             "GITHUB_SHA": INVOCATION.revision,
-            "ACCESSDIFF_REFERENCE_PHASE": "baseline",
-            "ACCESSDIFF_PROFILE_TOML": profile_toml(ci_run.WRITER_PROFILE, self.writer),
+            "SNOWFLAKE_REFERENCE_PHASE": "baseline",
+            "SNOWFLAKE_REFERENCE_PROFILE_TOML": profile_toml(
+                ci_run.WRITER_PROFILE, self.writer
+            ),
         }
         args = [
             "persist",
@@ -315,11 +318,16 @@ class TrustedWorkflowTests(unittest.TestCase):
         self.fill_shards()
         ci_run.assemble(INVOCATION, self.reports, self.report)
         env = {
+            "GITHUB_REPOSITORY": "example/project",
+            "GITHUB_REPOSITORY_OWNER_ID": "123456",
+            "GITHUB_REPOSITORY_ID": "789012",
             "GITHUB_RUN_ID": "1234",
             "GITHUB_RUN_ATTEMPT": "2",
             "GITHUB_SHA": INVOCATION.revision,
-            "ACCESSDIFF_REFERENCE_PHASE": "baseline",
-            "ACCESSDIFF_PROFILE_TOML": profile_toml(ci_run.WRITER_PROFILE, self.writer),
+            "SNOWFLAKE_REFERENCE_PHASE": "baseline",
+            "SNOWFLAKE_REFERENCE_PROFILE_TOML": profile_toml(
+                ci_run.WRITER_PROFILE, self.writer
+            ),
         }
         args = [
             "persist",
@@ -329,7 +337,7 @@ class TrustedWorkflowTests(unittest.TestCase):
         ]
         expected = {
             "iss": "https://token.actions.githubusercontent.com",
-            "sub": ci_run.WRITER_OIDC_SUBJECT,
+            "sub": "repo:example@123456/project@789012:environment:snowflake-reference-results-writer",
             "aud": "https://example-org-example-account.snowflakecomputing.com",
         }
         samples = [
@@ -382,8 +390,10 @@ class TrustedWorkflowTests(unittest.TestCase):
             "GITHUB_RUN_ID": "1234",
             "GITHUB_RUN_ATTEMPT": "2",
             "GITHUB_SHA": INVOCATION.revision,
-            "ACCESSDIFF_REFERENCE_PHASE": "baseline",
-            "ACCESSDIFF_PROFILE_TOML": profile_toml(ci_run.WRITER_PROFILE, self.writer),
+            "SNOWFLAKE_REFERENCE_PHASE": "baseline",
+            "SNOWFLAKE_REFERENCE_PROFILE_TOML": profile_toml(
+                ci_run.WRITER_PROFILE, self.writer
+            ),
         }
         self.reports.mkdir()
         output = self.directory / "outputs"
@@ -438,22 +448,17 @@ class TrustedWorkflowTests(unittest.TestCase):
             )
 
     def test_writer_oidc_subject_uses_immutable_repository_ids(self):
-        workflow = ROOT / ".github/workflows/acd8-trusted-ci.yml"
+        workflow = ROOT / ".github/workflows/snowflake-reference-checks.yml"
         jobs = yaml.load(workflow.read_text(), Loader=yaml.BaseLoader)["jobs"]
         environment = jobs["persist"]["environment"]
-        expected_subject = (
-            "repo:baremonconsulting@263133107/accessdiff@1490453653:environment:"
-            + environment
-        )
         setup = (ROOT / "examples/results/ci-writer.sql").read_text()
-        self.assertEqual(ci_run.WRITER_OIDC_SUBJECT, expected_subject)
-        self.assertIn(f"SUBJECT = ''{expected_subject}''", setup)
-        self.assertIn(
-            expected_subject, (ROOT / "docs/trusted-snowflake-ci.md").read_text()
-        )
+        self.assertEqual(ci_run.WRITER_ENVIRONMENT, environment)
+        self.assertIn(f":environment:{environment}", setup)
+        self.assertIn("DEFAULT_SECONDARY_ROLES = ()", setup)
+        self.assertIn("OIDC_AUDIENCE_LIST", setup)
 
     def test_writer_runs_after_assembly_even_if_a_profile_fails(self):
-        workflow = ROOT / ".github/workflows/acd8-trusted-ci.yml"
+        workflow = ROOT / ".github/workflows/snowflake-reference-checks.yml"
         jobs = yaml.load(workflow.read_text(), Loader=yaml.BaseLoader)["jobs"]
         self.assertEqual(
             jobs["persist"]["if"],
@@ -466,7 +471,8 @@ class TrustedWorkflowTests(unittest.TestCase):
             (workflows / "public-checks.yml").read_text(), Loader=yaml.BaseLoader
         )
         live = yaml.load(
-            (workflows / "acd8-trusted-ci.yml").read_text(), Loader=yaml.BaseLoader
+            (workflows / "snowflake-reference-checks.yml").read_text(),
+            Loader=yaml.BaseLoader,
         )
         self.assertIn("pull_request", public["on"])
         self.assertEqual(public["permissions"], {"contents": "read"})
@@ -477,7 +483,9 @@ class TrustedWorkflowTests(unittest.TestCase):
         self.assertEqual(live["permissions"], {})
         self.assertEqual(live["jobs"]["assemble"]["permissions"], {"contents": "read"})
         self.assertEqual(live["jobs"]["profiles"]["needs"], "verify")
-        self.assertEqual(live["jobs"]["persist"]["environment"], "acd8-results-writer")
+        self.assertEqual(
+            live["jobs"]["persist"]["environment"], "snowflake-reference-results-writer"
+        )
         self.assertEqual(live["jobs"]["persist"]["needs"], "assemble")
 
 

@@ -6,10 +6,10 @@ from dataclasses import dataclass
 from io import StringIO
 from pathlib import Path
 
-from accessdiff.profiles import CONNECTION_FIELDS
-from accessdiff.report import valid_timestamp
-from accessdiff.report_storage import IMPORT_PROCEDURES
-from accessdiff.session import github_id_token, verify_context
+from baremon_access_regression.profiles import CONNECTION_FIELDS
+from baremon_access_regression.report import valid_timestamp
+from baremon_access_regression.report_storage import IMPORT_PROCEDURES
+from baremon_access_regression.session import github_id_token, verify_context
 
 from examples.lab.config import (
     FOREIGN_TABLE,
@@ -116,10 +116,10 @@ def session(config, identity, query_tag):
 
 def render_reference(config, text):
     replacements = {
-        "ACCESSDIFF_ACD4.REFERENCE": config.scope("fixture"),
-        "'ACCESSDIFF_ACD4'": sql_string(config.namespace),
+        "BAREMON_ACCESS_REFERENCE.REFERENCE": config.scope("fixture"),
+        "'BAREMON_ACCESS_REFERENCE'": sql_string(config.namespace),
         "'REFERENCE'": sql_string(config.schemas["fixture"]),
-        "'ACCESSDIFF_ACD4_OWNER'": sql_string(config.roles["owner"]),
+        "'BAREMON_ACCESS_REFERENCE_OWNER'": sql_string(config.roles["owner"]),
         **{
             sql_string(name): sql_string(config.users[profile])
             for profile, (name, _) in check_phase.IDENTITIES.items()
@@ -166,7 +166,7 @@ def marked_result_ddl(config, comment):
 
     marker = sql_string(comment)
     table = (RESULTS_SQL / "10-report-artifacts-v1.sql").read_text(encoding="utf-8")
-    original_comment = "'AccessDiff v1 sanitized report artifacts'"
+    original_comment = "'Baremon Access Regression v1 sanitized report artifacts'"
     require(
         table.count(original_comment) == 1,
         "The versioned storage table definition changed",

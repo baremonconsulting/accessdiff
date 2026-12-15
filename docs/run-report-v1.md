@@ -8,8 +8,8 @@ This example uses the provisioned [reference fixture](../examples/reference/READ
 and [local connection profiles](snowflake-testing.md). From the repository root:
 
 ```bash
-private_dir="$HOME/.config/accessdiff"
-accessdiff test examples/reference/expectations-v1.yaml \
+private_dir="$HOME/.config/baremon-access-regression"
+baremon-access-regression test examples/reference/expectations-v1.yaml \
   --profiles "$private_dir/profiles.toml" --connections "$private_dir/connections.toml" \
   --report "$private_dir/report-example-42.json" --run-id example-42 --attempt 1 \
   --tool-revision 0123456789abcdef0123456789abcdef01234567 \
@@ -31,7 +31,7 @@ and rejected input in both report versions.
   38 digits and defaults to 1. Use the same
   pair for independently scheduled profiles in one run and increment the
   attempt on a retry. Within the run, identify a result by `(profile, test_id)`.
-- `tool.version` is the installed AccessDiff package version. It is
+- `tool.version` is the installed Baremon Access Regression package version. It is
   `null` when running an uninstalled checkout. `tool.revision` is the
   full Git commit ID of the tool supplied by the runner, or `null`. Replace
   the illustrative revision in the command with the actual installed source

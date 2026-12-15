@@ -8,8 +8,13 @@ from typing import Literal
 
 import yaml
 
-from accessdiff.evaluation import COLUMN_TYPES, Row, RowExpectation, typed_cell
-from accessdiff.report import LABEL
+from baremon_access_regression.evaluation import (
+    COLUMN_TYPES,
+    Row,
+    RowExpectation,
+    typed_cell,
+)
+from baremon_access_regression.report import LABEL
 
 IDENTIFIER = re.compile(r"[a-z0-9][a-z0-9_-]*")
 QUERY_START = re.compile(

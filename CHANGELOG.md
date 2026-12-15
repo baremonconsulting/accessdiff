@@ -5,7 +5,7 @@
 - Compare stored attempts in Streamlit using the secure `RESULTS_V2` view.
   Refresh the attempt catalog and inspect the policy and test context of a
   selected regression.
-- Compare V1 and V2 reports with `accessdiff diff` in text or JSON. The offline
+- Compare V1 and V2 reports with `baremon-access-regression diff` in text or JSON. The offline
   Streamlit demo uses the same comparison and shows the V2 attempt time.
 - Write V2 run reports with UTC attempt timestamps and verified runtime versions
   using `--report-version 2`. Import them through a versioned Snowflake
@@ -14,8 +14,8 @@
   denial expectations. Verify ambiguous access errors with a separately
   configured reader.
 
-- Validate suites and profiles offline with `accessdiff validate`. Use
-  `--version` with either `accessdiff` or `python -m accessdiff`.
+- Validate suites and profiles offline with `baremon-access-regression validate`. Use
+  `--version` with either `baremon-access-regression` or `python -m baremon_access_regression`.
 - Use typed Python functions for profiles, verified sessions and result
   comparison. Install the `snowflake` extra for the Snowflake connector.
   The single-ticket Snowflake pilot is in [the examples](examples/pilot.py).

@@ -1,6 +1,6 @@
-# AccessDiff roadmap
+# Baremon Access Regression roadmap
 
-AccessDiff exercises data access in Snowflake using independently verified
+Baremon Access Regression exercises data access in Snowflake using independently verified
 ordinary service and agentic SQL sessions. The reference suite uses synthetic
 data and checks visibility and masking against versioned expectations.
 

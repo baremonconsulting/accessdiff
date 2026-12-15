@@ -10,11 +10,11 @@ from pathlib import Path
 from typing import Protocol, Self
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from accessdiff.profiles import CONNECTION_FIELDS, Profile
+from baremon_access_regression.profiles import CONNECTION_FIELDS, Profile
 
 
 class Cursor(Protocol):
-    """Cursor operations used by AccessDiff without importing the connector."""
+    """Cursor operations used by Baremon Access Regression without importing the connector."""
 
     @property
     def description(self) -> Sequence[object] | None: ...

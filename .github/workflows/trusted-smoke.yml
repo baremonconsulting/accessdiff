@@ -21,8 +21,8 @@ jobs:
         env:
           EXPECTED_REVISION: ${{ inputs.expected_revision }}
         run: |
-          if [[ "$GITHUB_REPOSITORY" != "baremonconsulting/accessdiff" || "$GITHUB_REF" != "refs/heads/main" ]]; then
-            echo "Dispatch this workflow on the AccessDiff main branch." >&2
+          if [[ "$GITHUB_REPOSITORY_ID" != "1490453653" || "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "Dispatch this workflow on the Baremon Access Regression main branch." >&2
             exit 1
           fi
           if [[ ! "$EXPECTED_REVISION" =~ ^[0-9a-f]{40}$ || "$GITHUB_SHA" != "$EXPECTED_REVISION" ]]; then
@@ -45,4 +45,4 @@ jobs:
           python -m pip install --no-deps .
           python -m pip install --only-binary=:all: --require-hashes -r tests/requirements-reference.txt
           python -m unittest discover -s tests -v
-          accessdiff check-profiles examples/profiles.toml
+          baremon-access-regression check-profiles examples/profiles.toml

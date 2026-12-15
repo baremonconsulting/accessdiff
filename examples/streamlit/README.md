@@ -1,7 +1,7 @@
 # Offline Streamlit demo
 
 Review a proposed Snowflake policy change against a reference attempt. The demo
-reads bundled synthetic AccessDiff V1 and V2 reports and runs on a local Streamlit
+reads bundled synthetic Baremon Access Regression V1 and V2 reports and runs on a local Streamlit
 server. Installing dependencies requires package access. Running the demo after
 installation requires no Snowflake account, credentials, or network service.
 
@@ -27,8 +27,8 @@ context remain comparable. V2 shows the recorded UTC attempt start. Choose a V1
 report to see the historical **Unknown (V1)** time. The viewer uses sanitized
 summaries of test results.
 
-The standard-library API in `accessdiff.compare` also powers `accessdiff diff`.
-The normal AccessDiff package retains its
+The standard-library API in `baremon_access_regression.compare` also powers `baremon-access-regression diff`.
+The normal Baremon Access Regression package retains its
 Python 3.12 requirement. The demo imports the comparison module from source
 on both tested Python versions.
 
@@ -40,8 +40,8 @@ and [the release roadmap](../../docs/roadmap.md).
 For a Snowflake warehouse runtime, put a copy of
 `examples/streamlit/snowflake_app.py` in the application source root as
 `snowflake_app.py`. Keep `app.py`, `stored_runs.py`, and `style.css` under
-`examples/streamlit/` and copy `src/accessdiff` into the root as the importable
-`accessdiff/` source package. The entry point gets the active Snowpark session.
+`examples/streamlit/` and copy `src/baremon_access_regression` into the root as the importable
+`baremon_access_regression/` source package. The entry point gets the active Snowpark session.
 The default resolves `RESULTS_V2` in the application's database and schema. The
 app owner's read access is to the approved secure view. [Entry point layout](https://docs.snowflake.com/en/sql-reference/sql/create-streamlit) · [Warehouse runtime](https://docs.snowflake.com/en/developer-guide/streamlit/migrations-and-upgrades/runtime-migration#code-changes) · [Owner's rights](https://docs.snowflake.com/en/developer-guide/streamlit/object-management/owners-rights)
 

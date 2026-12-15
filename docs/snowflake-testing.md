@@ -24,8 +24,8 @@ profiles. It returns 0 for valid configuration and 2 for an error. You can
 run it with the base installation, `python -m pip install .`.
 
 ```bash
-private_dir="$HOME/.config/accessdiff"
-accessdiff validate examples/reference/expectations-v2.yaml \
+private_dir="$HOME/.config/baremon-access-regression"
+baremon-access-regression validate examples/reference/expectations-v2.yaml \
   --profiles "$private_dir/profiles.toml" \
   --connections "$private_dir/connections.toml"
 ```
@@ -34,8 +34,8 @@ After provisioning the fixture and the connections, run the suite from the
 repository root.
 
 ```bash
-private_dir="$HOME/.config/accessdiff"
-accessdiff test examples/reference/expectations-v2.yaml \
+private_dir="$HOME/.config/baremon-access-regression"
+baremon-access-regression test examples/reference/expectations-v2.yaml \
   --profiles "$private_dir/profiles.toml" \
   --connections "$private_dir/connections.toml" \
   --report "$private_dir/run-001.json"
@@ -45,14 +45,14 @@ Use a new report filename on each invocation. For GitHub Actions workload
 identity federation, omit `--connections` in the configured runner. Each
 [upstream trusted workflow](trusted-snowflake-ci.md) runs its profile with a
 separate identity. The [automated lab](../examples/lab/README.md) has its own
-parameterized fixture and configuration. It uses `ACCESSDIFF_LAB_CONFIG`.
-The original upstream reference workflows use `ACCESSDIFF_PROFILE_TOML`.
+parameterized fixture and configuration. It uses `SNOWFLAKE_REGRESSION_LAB_CONFIG`.
+The prepared reference workflow uses `SNOWFLAKE_REFERENCE_PROFILE_TOML`.
 
 ## Write expectations
 
 A v2 suite declares data, expectations and baseline policy revisions and a
 non-empty list of tests. Use a reviewed `SELECT` or `WITH` statement in each
-relative SQL file. AccessDiff disables secondary roles, verifies the session
+relative SQL file. Baremon Access Regression disables secondary roles, verifies the session
 context and runs the test query on the verified cursor.
 
 ```yaml
@@ -122,19 +122,20 @@ times and runtime versions.
 Use `--profile` to select one identity. That invocation can pass while its
 report marks the full suite `INCOMPLETE`. Use the
 [coverage rules](run-report-v1.md#coverage-and-outcome) to interpret reports
-from independently scheduled jobs. Optionally add a `--query-tag` for private
-Snowflake evidence. Query IDs belong in restricted storage.
+from independently scheduled jobs. Use `--query-tag` for private Snowflake
+correlation. The default prefix is `snowflake-access-check`. Query IDs belong
+in restricted storage.
 
 ## Compare two reports
 
-Run `accessdiff diff` with sanitized JSON reports from two attempts. The command
+Run `baremon-access-regression diff` with sanitized JSON reports from two attempts. The command
 accepts V1 and V2 reports, including a V1 baseline and a V2 candidate. The
 [offline Streamlit demo](../examples/streamlit/README.md) uses the same
 comparison function.
 
 ```bash
-accessdiff diff examples/reports/v2/pass.json examples/reports/v2/fail.json
-accessdiff diff examples/reports/v2/pass.json examples/reports/v2/fail.json --format json
+baremon-access-regression diff examples/reports/v2/pass.json examples/reports/v2/fail.json
+baremon-access-regression diff examples/reports/v2/pass.json examples/reports/v2/fail.json --format json
 ```
 
 The comparison pairs results by profile and test ID. Comparability requires
@@ -162,10 +163,10 @@ Snowflake connection.
 ```python
 from pathlib import Path
 
-from accessdiff.runner import RunPlan, validate_run
-from accessdiff.suite import Suite, load_suite
+from baremon_access_regression.runner import RunPlan, validate_run
+from baremon_access_regression.suite import Suite, load_suite
 
-private_dir = Path.home() / ".config/accessdiff"
+private_dir = Path.home() / ".config/baremon-access-regression"
 suite: Suite = load_suite(Path("examples/reference/expectations-v2.yaml"))
 plan: RunPlan = validate_run(
     suite,
@@ -174,13 +175,13 @@ plan: RunPlan = validate_run(
 )
 ```
 
-`accessdiff.profiles` also provides `Profile` and `load_profiles`.
-`accessdiff.session.verify_context(cursor, profile)` disables secondary
+`baremon_access_regression.profiles` also provides `Profile` and `load_profiles`.
+`baremon_access_regression.session.verify_context(cursor, profile)` disables secondary
 roles, checks the session against its profile and returns the server version.
-Use `accessdiff.runner.run_case` to execute an expectation on the verified
+Use `baremon_access_regression.runner.run_case` to execute an expectation on the verified
 session. It returns a sanitized outcome and accepts a control profile for
 ambiguous access errors.
 
-Use `accessdiff.compare.read_report` and `accessdiff.compare.compare_runs` for
+Use `baremon_access_regression.compare.read_report` and `baremon_access_regression.compare.compare_runs` for
 offline comparison. The comparison module uses the standard library and runs
 from source on Python 3.11 and 3.12.

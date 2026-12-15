@@ -1,4 +1,4 @@
-"""Compare sanitized AccessDiff reports in either a CLI or a viewer."""
+"""Compare sanitized Baremon Access Regression reports in either a CLI or a viewer."""
 
 import json
 import re
@@ -8,7 +8,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Literal
 
-from accessdiff.report import (
+from baremon_access_regression.report import (
     DEVIATION_MESSAGES,
     LABEL,
     MAX_ATTEMPT,
@@ -161,7 +161,9 @@ def _read_summary(report: dict, expected_version: int | None) -> ComparisonRepor
         or report["visibility"] != "sanitized"
     ):
         versions = "V1" if expected_version == 1 else "V1 or V2"
-        raise ValueError(f"Expected a sanitized AccessDiff {versions} report.")
+        raise ValueError(
+            f"Expected a sanitized Baremon Access Regression {versions} report."
+        )
     expected = (
         RunSummary.__required_keys__ if version == 1 else RunSummaryV2.__required_keys__
     )
@@ -305,7 +307,7 @@ def _read_file(path: Path, expected_version: int | None) -> ComparisonReport:
         UnicodeError,
         json.JSONDecodeError,
     ) as error:
-        raise ValueError("Malformed AccessDiff report.") from error
+        raise ValueError("Malformed Baremon Access Regression report.") from error
 
 
 def read_report(path: Path) -> ComparisonReport:

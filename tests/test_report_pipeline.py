@@ -6,16 +6,16 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock
 
-from accessdiff.report import CaseResult, RunReport
-from accessdiff.report_assembly import (
+from baremon_access_regression.report import CaseResult, RunReport
+from baremon_access_regression.report_assembly import (
     EXIT_NAME,
     REPORT_NAME,
     assemble_profiles,
     read_report,
     report_digest,
 )
-from accessdiff.report_storage import import_report, store_report
-from accessdiff.suite import Case, Suite
+from baremon_access_regression.report_storage import import_report, store_report
+from baremon_access_regression.suite import Case, Suite
 
 AGENT_FLAGS = {"ordinary": False, "agent": True}
 SCOPE = "EXAMPLE_DB.REPORTING"

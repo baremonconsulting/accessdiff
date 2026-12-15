@@ -7,9 +7,9 @@ from dataclasses import dataclass, replace
 from hashlib import sha256
 from importlib.metadata import version
 
-from accessdiff.evaluation import RowExpectation
-from accessdiff.report import RunReport, RunSummaryV2, valid_timestamp
-from accessdiff.report_assembly import (
+from baremon_access_regression.evaluation import RowExpectation
+from baremon_access_regression.report import RunReport, RunSummaryV2, valid_timestamp
+from baremon_access_regression.report_assembly import (
     EXIT_NAME,
     REPORT_NAME,
     assemble_profiles,
@@ -17,9 +17,9 @@ from accessdiff.report_assembly import (
     report_digest,
     unique_object,
 )
-from accessdiff.report_storage import import_report, store_report
-from accessdiff.runner import EXIT_CODES, run_case
-from accessdiff.suite import ExpectationCase, load_suite
+from baremon_access_regression.report_storage import import_report, store_report
+from baremon_access_regression.runner import EXIT_CODES, run_case
+from baremon_access_regression.suite import ExpectationCase, load_suite
 
 from examples.lab import database
 from examples.lab.config import Config, READER_TYPES, digest, match, require
@@ -84,7 +84,7 @@ class Run:
         return replace(self, number=number, revision=revision or self.revision)
 
     def load_config(self):
-        config = Config.load(os.environ.pop("ACCESSDIFF_LAB_CONFIG", ""))
+        config = Config.load(os.environ.pop("SNOWFLAKE_REGRESSION_LAB_CONFIG", ""))
         require(
             config.fingerprint == self.config_sha256,
             "The environment configuration digest does not match",
@@ -102,7 +102,7 @@ class Run:
 
     @property
     def marker(self):
-        return f"AccessDiff lab run {self.number} {self.config_sha256}"
+        return f"Baremon Access Regression lab run {self.number} {self.config_sha256}"
 
     def receipt(self, kind, **fields):
         return {
@@ -115,7 +115,7 @@ class Run:
         }
 
     def tag(self, step):
-        return f"AccessDiffLab:{self.number}:1:{step}"
+        return f"snowflake-regression:{self.number}:1:{step}"
 
 
 @dataclass(frozen=True)
@@ -127,7 +127,7 @@ class Phase:
     def report(self, path, selected=None):
         report = RunReport(
             path,
-            run_id=f"lab-{self.run.number}-{self.phase}",
+            run_id=f"snowflake-regression-{self.run.number}-{self.phase}",
             attempt=self.attempt,
             tool_revision=self.run.revision,
             policy_revision=database.POLICIES[self.phase],

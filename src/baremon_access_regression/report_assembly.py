@@ -8,7 +8,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any, cast
 
-from accessdiff.report import (
+from baremon_access_regression.report import (
     DEVIATION_MESSAGES,
     MAX_ATTEMPT,
     CaseResult,
@@ -17,7 +17,7 @@ from accessdiff.report import (
     valid_runtime,
     valid_timestamp,
 )
-from accessdiff.runner import EXIT_CODES
+from baremon_access_regression.runner import EXIT_CODES
 
 REPORT_NAME = "report.json"
 EXIT_NAME = "exit-code.txt"

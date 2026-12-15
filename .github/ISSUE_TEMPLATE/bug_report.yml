@@ -9,7 +9,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: AccessDiff commit or version
+      label: Baremon Access Regression commit or version
     validations:
       required: true
   - type: textarea

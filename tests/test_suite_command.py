@@ -17,9 +17,9 @@ from unittest.mock import Mock, patch
 
 import yaml
 
-from accessdiff.cli import main
-from accessdiff.report import tool_version
-from accessdiff.session import CONTEXT_SQL
+from baremon_access_regression.cli import main
+from baremon_access_regression.report import tool_version
+from baremon_access_regression.session import CONTEXT_SQL
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 REFERENCE = EXAMPLES / "reference"
@@ -146,7 +146,8 @@ class SuiteCommandTests(unittest.TestCase):
                 sys.modules, {"snowflake": snowflake, "snowflake.connector": connector}
             ),
             patch(
-                "accessdiff.session.github_id_token", return_value="PRIVATE_ID_TOKEN"
+                "baremon_access_regression.session.github_id_token",
+                return_value="PRIVATE_ID_TOKEN",
             ) as token_request,
             redirect_stdout(stdout),
             redirect_stderr(stderr),
@@ -226,7 +227,7 @@ class SuiteCommandTests(unittest.TestCase):
         ]
         stdout, stderr = io.StringIO(), io.StringIO()
         with (
-            patch("accessdiff.runner.connect_profile") as connect,
+            patch("baremon_access_regression.runner.connect_profile") as connect,
             redirect_stdout(stdout),
             redirect_stderr(stderr),
         ):
@@ -278,17 +279,20 @@ class SuiteCommandTests(unittest.TestCase):
                 with (
                     self.subTest(example=name, version=version),
                     patch(
-                        "accessdiff.report.utc_timestamp",
+                        "baremon_access_regression.report.utc_timestamp",
                         side_effect=[
                             "2026-01-02T03:04:05.000000Z",
                             "2026-01-02T03:04:06.000000Z",
                         ],
                     ),
                     patch(
-                        "accessdiff.report.platform.python_version",
+                        "baremon_access_regression.report.platform.python_version",
                         return_value="3.12.16",
                     ),
-                    patch("accessdiff.report.version", side_effect=fixture_version),
+                    patch(
+                        "baremon_access_regression.report.version",
+                        side_effect=fixture_version,
+                    ),
                 ):
                     run_id = f"example-{name}-v{version}"
                     version_option = ("--report-version", "2") if version == 2 else ()
@@ -333,12 +337,18 @@ class SuiteCommandTests(unittest.TestCase):
         self.context_overrides["a_agent"] = {1: "WRONG_AGENT_USER"}
         self.execution_error = "b_service"
         with (
-            patch("accessdiff.report.utc_timestamp", side_effect=[started, finished]),
-            patch("accessdiff.report.platform.python_version", return_value="3.12.16"),
             patch(
-                "accessdiff.report.version",
+                "baremon_access_regression.report.utc_timestamp",
+                side_effect=[started, finished],
+            ),
+            patch(
+                "baremon_access_regression.report.platform.python_version",
+                return_value="3.12.16",
+            ),
+            patch(
+                "baremon_access_regression.report.version",
                 side_effect={
-                    "accessdiff": "0.1.0",
+                    "baremon-access-regression": "0.1.0",
                     "snowflake-connector-python": "5.3.0",
                 }.__getitem__,
             ),
@@ -374,7 +384,10 @@ class SuiteCommandTests(unittest.TestCase):
             raise KeyboardInterrupt
 
         self.connect.side_effect = interrupt
-        with patch("accessdiff.report.utc_timestamp", side_effect=[started, finished]):
+        with patch(
+            "baremon_access_regression.report.utc_timestamp",
+            side_effect=[started, finished],
+        ):
             code, report = self.invoke_report("--report-version", "2")
         self.assertEqual(
             (code, report["run_error"], report["finished_at"]),
