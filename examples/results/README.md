@@ -172,6 +172,11 @@ has unknown version and timing. Version fields are populated for verified,
 unambiguous test sessions. An attempt can have a known start and an unknown
 finish when required shard evidence is pending.
 
+The [stored-run Streamlit viewer](../streamlit/README.md#stored-runs-in-snowflake)
+uses this view for the attempt catalog and reads detail for the two selected
+attempts. It shows historical test-session context and the policy revisions
+used for comparison.
+
 The [automated synthetic lab](../lab/README.md) exercises the V2 importer as
 the result writer and validates replay, ordering, legacy history and runtime
 metadata as a separate viewer.

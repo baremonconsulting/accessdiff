@@ -15,8 +15,8 @@ include examples/reports/README.md examples/reports/contract.py examples/reports
 include examples/results/README.md examples/results/check_storage.py examples/results/report_v2.py
 include examples/results/ci-writer.sql
 include examples/results/sql/*.sql
-include examples/streamlit/README.md examples/streamlit/app.py
+include examples/streamlit/README.md examples/streamlit/*.py
 include examples/streamlit/requirements.txt examples/streamlit/style.css
 include tests/check_public_artifacts.py tests/test_report_pipeline.py tests/requirements-*.txt tests/requirements-quality.in
 include tests/test_compare.py tests/test_diff_command.py
-include tests/streamlit/test_app.py
+include tests/local_result_store.py tests/streamlit/*.py

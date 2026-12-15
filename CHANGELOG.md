@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Compare stored attempts in Streamlit using the secure `RESULTS_V2` view.
+  Refresh the attempt catalog and inspect the policy and test context of a
+  selected regression.
 - Compare V1 and V2 reports with `accessdiff diff` in text or JSON. The offline
   Streamlit demo uses the same comparison and shows the V2 attempt time.
 - Write V2 run reports with UTC attempt timestamps and verified runtime versions

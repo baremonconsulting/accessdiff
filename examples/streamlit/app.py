@@ -6,7 +6,6 @@ from pathlib import Path
 import streamlit as st
 
 from accessdiff.compare import (
-    RUN_ERRORS,
     CaseOutcome,
     Change,
     ComparisonReport,
@@ -14,6 +13,7 @@ from accessdiff.compare import (
     compare_runs,
     read_report,
 )
+from examples.streamlit.stored_runs import ATTEMPT_DIAGNOSTICS
 
 SCENARIOS = {
     "pass": "Reference",
@@ -46,6 +46,7 @@ DIAGNOSTICS = {
     "CONTEXT_ERROR": "The session did not match the expected profile.",
     "QUERY_ERROR": "The test query failed to complete.",
     "INTERRUPTED": "The test execution was interrupted.",
+    "RESULT_CONFLICT": "The stored submissions report different outcomes for this test.",
 }
 REPORT_DIR = Path(__file__).resolve().parents[1] / "reports"
 STYLE = Path(__file__).with_name("style.css")
@@ -54,7 +55,12 @@ STYLE = Path(__file__).with_name("style.css")
 def show_attempt(report: ComparisonReport) -> None:
     st.badge(report.status, color=STATUS_COLORS[report.status])
     st.text(f"{report.run_id} · attempt {report.attempt}")
-    started_at = report.started_at or f"Unknown (V{report.schema_version})"
+    unknown_time = (
+        "Unknown"
+        if report.schema_version is None
+        else f"Unknown (V{report.schema_version})"
+    )
+    started_at = report.started_at or unknown_time
     st.caption(f"Attempt time: {started_at}")
     st.caption(f"Policy: {report.policy_revision or 'Unknown'}")
     if report.missing_profiles:
@@ -64,7 +70,7 @@ def show_attempt(report: ComparisonReport) -> None:
     elif report.status == "INCOMPLETE":
         st.warning("The attempt did not finish all planned tests.")
     if report.run_error:
-        st.error(RUN_ERRORS[report.run_error])
+        st.error(ATTEMPT_DIAGNOSTICS[report.run_error])
 
 
 def outcome_status(result: CaseOutcome | None) -> str:
@@ -75,14 +81,20 @@ def row_label(row: TestComparison) -> str:
     return f"{row.profile} · {row.test_id}"
 
 
-def show_detail(row: TestComparison) -> None:
+def show_detail(
+    row: TestComparison, baseline: ComparisonReport, candidate: ComparisonReport
+) -> None:
     st.markdown(f"**{row.change}**")
     st.write(row.reason)
-    for label, outcome, column in zip(
-        ("Baseline", "Candidate"), (row.baseline, row.candidate), st.columns(2)
+    for label, report, outcome, column in zip(
+        ("Baseline", "Candidate"),
+        (baseline, candidate),
+        (row.baseline, row.candidate),
+        st.columns(2),
     ):
         with column:
             st.markdown(f"**{label} · {outcome_status(outcome)}**")
+            st.caption(f"Policy: {report.policy_revision or 'Unknown'}")
             if outcome is None:
                 st.caption("No test in this attempt.")
                 continue
@@ -91,50 +103,22 @@ def show_detail(row: TestComparison) -> None:
                 st.write(DIAGNOSTICS[outcome.diagnostic])
             agent = outcome.agent_activated
             if agent is None:
-                st.caption("Session context unavailable.")
+                st.caption("Test session context unavailable.")
             else:
                 st.caption(
-                    f"Session verified · secondary roles off · agent active: {'yes' if agent else 'no'}"
+                    f"Verified test session · secondary roles off · agent active: {'yes' if agent else 'no'}"
                 )
 
 
-def main() -> None:
+def show_page(source: str) -> None:
     st.set_page_config(page_title="AccessDiff | Run comparison", layout="wide")
     st.html(STYLE)
     st.title("AccessDiff")
     st.markdown("Compare Snowflake access test runs before changing a policy.")
-    st.caption("Offline demo · Synthetic reports")
-    try:
-        reports = {key: read_report(REPORT_DIR / f"{key}.json") for key in EXAMPLES}
-    except (OSError, ValueError):
-        st.error(
-            "Could not load the bundled reports. Check the example files and try again."
-        )
-        st.stop()
+    st.caption(source)
 
-    baseline_column, candidate_column = st.columns(2)
-    with baseline_column:
-        with st.container(border=True, key="baseline-panel"):
-            left = st.selectbox(
-                "Baseline run",
-                EXAMPLES,
-                format_func=EXAMPLES.__getitem__,
-                key="baseline",
-            )
-            baseline = reports[left]
-            show_attempt(baseline)
-    with candidate_column:
-        with st.container(border=True, key="candidate-panel"):
-            right = st.selectbox(
-                "Candidate run",
-                EXAMPLES,
-                index=1,
-                format_func=EXAMPLES.__getitem__,
-                key="candidate",
-            )
-            candidate = reports[right]
-            show_attempt(candidate)
 
+def show_comparison(baseline: ComparisonReport, candidate: ComparisonReport) -> None:
     comparison = compare_runs(baseline, candidate)
     st.header("Test results")
     if comparison.differences:
@@ -173,7 +157,42 @@ def main() -> None:
         st.subheader("Test detail")
         by_label = {row_label(row): row for row in visible}
         selection = st.selectbox("Choose a test", by_label, key="detail")
-        show_detail(by_label[selection])
+        show_detail(by_label[selection], baseline, candidate)
+
+
+def main() -> None:
+    show_page("Offline demo · Synthetic reports")
+    try:
+        reports = {key: read_report(REPORT_DIR / f"{key}.json") for key in EXAMPLES}
+    except (OSError, ValueError):
+        st.error(
+            "Could not load the bundled reports. Check the example files and try again."
+        )
+        st.stop()
+
+    baseline_column, candidate_column = st.columns(2)
+    with baseline_column:
+        with st.container(border=True, key="baseline-panel"):
+            left = st.selectbox(
+                "Baseline run",
+                EXAMPLES,
+                format_func=EXAMPLES.__getitem__,
+                key="baseline",
+            )
+            baseline = reports[left]
+            show_attempt(baseline)
+    with candidate_column:
+        with st.container(border=True, key="candidate-panel"):
+            right = st.selectbox(
+                "Candidate run",
+                EXAMPLES,
+                index=1,
+                format_func=EXAMPLES.__getitem__,
+                key="candidate",
+            )
+            candidate = reports[right]
+            show_attempt(candidate)
+    show_comparison(baseline, candidate)
 
 
 if __name__ == "__main__":
