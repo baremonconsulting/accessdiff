@@ -40,8 +40,9 @@ and [the release roadmap](../../docs/roadmap.md).
 Use Snowflake CLI 3.34.0 with the [project definition](../../snowflake.yml). It
 explicitly selects `SYSTEM$WAREHOUSE_RUNTIME` and places the entry point and
 the [native dependency manifest](environment.yml) at the bundle root. The
-manifest selects Python 3.11 and Streamlit 1.52.2 from the Snowflake Anaconda
-channel. The viewer uses the active Snowpark session. [Entry point layout](https://docs.snowflake.com/en/sql-reference/sql/create-streamlit) · [Warehouse dependencies](https://docs.snowflake.com/en/developer-guide/streamlit/app-development/dependency-management#managing-dependencies-for-warehouse-runtimes)
+manifest pins Streamlit 1.52.2 from the Snowflake Anaconda channel and uses
+Snowflake's default Python 3.11 for new apps. The viewer uses the active
+Snowpark session. [Entry point layout](https://docs.snowflake.com/en/sql-reference/sql/create-streamlit) · [Warehouse dependencies](https://docs.snowflake.com/en/developer-guide/streamlit/app-development/dependency-management#managing-dependencies-for-warehouse-runtimes)
 
 Prepare a connection named `app_owner` that selects the application database,
 schema, and a dedicated owner role. Make the approved secure `RESULTS_V2` view

@@ -9,11 +9,11 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 
-SOURCE_REVISION = "a0082b90cf64e14f3100a3be8741e309bcf0daec"
 PROFILE_DIGEST = "03c1c7f1f5bf9b8d376fc90b5f3d074f54b38bc9d88a14e60d504c83e8974047"
 CLI_VERSION = "3.34.0"
 APP_NAME = "BAREMON_ACCESS_VIEWER"
 RUNTIME = "SYSTEM$WAREHOUSE_RUNTIME"
+DEPENDENCIES = Path("examples/streamlit/environment.yml")
 DEPLOY_MESSAGE = "Streamlit successfully deployed and available under "
 RESULTS_ARCHIVE = "49521477619"
 ARCHIVE_STATUS = {
@@ -136,17 +136,57 @@ def verify_results(snow, namespace):
         raise ValueError("The approved V2 results archive did not match")
 
 
+def read_live_app(snow, app, profile):
+    (metadata,) = snow.query(f"DESCRIBE STREAMLIT {app}")
+    if (
+        metadata["runtime_name"],
+        metadata["main_file"],
+        metadata["query_warehouse"],
+    ) != (RUNTIME, "snowflake_app.py", profile["warehouse"]):
+        raise ValueError("Unexpected live Streamlit runtime or warehouse")
+    stage = str(metadata["live_version_location_uri"]).lower().rstrip("/")
+    if not stage.startswith("snow://streamlit/") or not stage.endswith(
+        "/versions/live"
+    ):
+        raise ValueError("No versioned live stage")
+    grants = sorted(
+        (
+            row["privilege"],
+            row["granted_to"],
+            row["grantee_name"],
+            str(row["grant_option"]),
+        )
+        for row in snow.query(f"SHOW GRANTS ON STREAMLIT {app}")
+    )
+    owners = [
+        name
+        for privilege, grantee, name, _ in grants
+        if privilege == "OWNERSHIP" and grantee == "ROLE"
+    ]
+    if owners != [profile["role"]]:
+        raise ValueError("Unexpected live Streamlit owner")
+    return stage, metadata.get("url_id"), grants
+
+
 def main(source):
     phase = "workflow and revision"
     try:
         verify_trigger()
         operation = os.environ.get("ACD10_STREAMLIT_OPERATION")
-        if operation not in ("deploy", "verify"):
+        if operation not in ("deploy", "update", "verify"):
             raise ValueError("Unexpected deployment operation")
-        if command(["git", "rev-parse", "HEAD"], source).strip() != SOURCE_REVISION:
+        revision = command(["git", "rev-parse", "HEAD"], source).strip()
+        approved_revision = os.environ.get("ACD10_STREAMLIT_REVISION", "")
+        if revision != os.environ["GITHUB_SHA"] or (
+            (operation == "update" or approved_revision)
+            and revision != approved_revision
+        ):
             raise ValueError("Unexpected application source revision")
         if command(["git", "status", "--porcelain"], source).strip():
             raise ValueError("Unexpected changes in the application checkout")
+        dependency_digest = hashlib.sha256(
+            (source / DEPENDENCIES).read_bytes()
+        ).hexdigest()
         sys.path.insert(0, str(source / "src"))
         from baremon_access_regression.session import (
             github_id_token,
@@ -181,27 +221,38 @@ def main(source):
         phase = "approved results archive"
         verify_results(snow, namespace)
 
-        if operation == "deploy":
-            phase = "first Streamlit deployment"
-            names = snow.query(
-                f"SHOW STREAMLITS LIKE '{APP_NAME}' IN SCHEMA {namespace}"
-            )
-            if any(item["name"] == APP_NAME for item in names):
-                raise ValueError("The target application already exists")
+        previous = None
+        previous_url = None
+        if operation == "verify":
+            phase = "live application URL"
+            resource_url = snow.run("streamlit", "get-url", app)["message"]
+        else:
+            if operation == "update":
+                phase = "live target before Streamlit update"
+                previous = read_live_app(snow, app, profile)
+                previous_url = snow.run("streamlit", "get-url", app)["message"].strip()
+                options = ("--replace",)
+            else:
+                phase = "first Streamlit deployment"
+                names = snow.query(
+                    f"SHOW STREAMLITS LIKE '{APP_NAME}' IN SCHEMA {namespace}"
+                )
+                if any(item["name"] == APP_NAME for item in names):
+                    raise ValueError("The target application already exists")
+                options = ()
+            phase = "Streamlit deployment or update"
             response = snow.run(
                 "streamlit",
                 "deploy",
                 "regression_viewer",
                 "--env",
                 f"query_warehouse={profile['warehouse']}",
+                *options,
             )
             message = response["message"]
             if not message.startswith(DEPLOY_MESSAGE):
                 raise ValueError("Snowflake CLI did not return an application URL")
             resource_url = message.removeprefix(DEPLOY_MESSAGE)
-        else:
-            phase = "live application URL"
-            resource_url = snow.run("streamlit", "get-url", app)["message"]
 
         url = urlsplit(resource_url.strip())
         if (
@@ -215,26 +266,13 @@ def main(source):
             raise ValueError("Snowflake CLI returned an unexpected application URL")
 
         phase = "live metadata readback"
-        (metadata,) = snow.query(f"DESCRIBE STREAMLIT {app}")
-        if (
-            metadata["runtime_name"],
-            metadata["main_file"],
-            metadata["query_warehouse"],
-        ) != (RUNTIME, "snowflake_app.py", profile["warehouse"]):
-            raise ValueError("Unexpected live Streamlit runtime or warehouse")
-        live_stage = str(metadata["live_version_location_uri"]).lower().rstrip("/")
-        if not live_stage.startswith("snow://streamlit/") or not live_stage.endswith(
-            "/versions/live"
+        current = read_live_app(snow, app, profile)
+        if previous is not None and (
+            current != previous or url.geturl() != previous_url
         ):
-            raise ValueError("No versioned live stage")
-        ownership = snow.query(f"SHOW GRANTS ON STREAMLIT {app}")
-        owners = [
-            row["grantee_name"]
-            for row in ownership
-            if row["privilege"] == "OWNERSHIP" and row["granted_to"] == "ROLE"
-        ]
-        if owners != [profile["role"]]:
-            raise ValueError("Unexpected live Streamlit owner")
+            raise ValueError(
+                "The Streamlit update changed the live object or its access"
+            )
     except Exception:
         # Workflow logs are public. Keep provider replies, identifiers and authentication local to the job.
         raise SystemExit(
@@ -245,7 +283,8 @@ def main(source):
         json.dumps(
             {
                 "status": "ACD-10 live Streamlit metadata verified",
-                "source_revision": SOURCE_REVISION,
+                "source_revision": revision,
+                "dependency_manifest_sha256": dependency_digest,
                 "snowflake_cli": CLI_VERSION,
                 "runtime": RUNTIME,
                 "operation": operation,
