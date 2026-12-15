@@ -4,16 +4,17 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: First deployment, in-place update or readback
+        description: First deployment, update, startup check or readback
         required: true
         type: choice
         default: deploy
         options:
           - deploy
           - update
+          - smoke
           - verify
       revision:
-        description: Full approved main commit SHA (required for update)
+        description: Full approved main commit SHA (required for update or smoke)
         required: false
         type: string
 

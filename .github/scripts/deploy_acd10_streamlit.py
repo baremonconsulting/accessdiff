@@ -173,12 +173,12 @@ def main(source):
     try:
         verify_trigger()
         operation = os.environ.get("ACD10_STREAMLIT_OPERATION")
-        if operation not in ("deploy", "update", "verify"):
+        if operation not in ("deploy", "update", "smoke", "verify"):
             raise ValueError("Unexpected deployment operation")
         revision = command(["git", "rev-parse", "HEAD"], source).strip()
         approved_revision = os.environ.get("ACD10_STREAMLIT_REVISION", "")
         if revision != os.environ["GITHUB_SHA"] or (
-            (operation == "update" or approved_revision)
+            (operation in ("update", "smoke") or approved_revision)
             and revision != approved_revision
         ):
             raise ValueError("Unexpected application source revision")
@@ -223,7 +223,7 @@ def main(source):
 
         previous = None
         previous_url = None
-        if operation == "verify":
+        if operation in ("verify", "smoke"):
             phase = "live application URL"
             resource_url = snow.run("streamlit", "get-url", app)["message"]
         else:
@@ -273,27 +273,31 @@ def main(source):
             raise ValueError(
                 "The Streamlit update changed the live object or its access"
             )
+        if operation == "smoke":
+            phase = "headless Streamlit startup"
+            response = snow.run("streamlit", "execute", app)
+            if response["message"] != f"Streamlit {app} executed.":
+                raise ValueError("Snowflake CLI did not confirm the headless execution")
     except Exception:
         # Workflow logs are public. Keep provider replies, identifiers and authentication local to the job.
         raise SystemExit(
             f"ACD-10 deployment check failed at {phase}. Reconcile live state before retrying."
         ) from None
 
-    print(
-        json.dumps(
-            {
-                "status": "ACD-10 live Streamlit metadata verified",
-                "source_revision": revision,
-                "dependency_manifest_sha256": dependency_digest,
-                "snowflake_cli": CLI_VERSION,
-                "runtime": RUNTIME,
-                "operation": operation,
-                "reference_archive": RESULTS_ARCHIVE,
-                "schema_version": 2,
-                "app_url_sha256": hashlib.sha256(url.geturl().encode()).hexdigest(),
-            }
-        )
-    )
+    receipt = {
+        "status": "ACD-10 live Streamlit metadata verified",
+        "source_revision": revision,
+        "dependency_manifest_sha256": dependency_digest,
+        "snowflake_cli": CLI_VERSION,
+        "runtime": RUNTIME,
+        "operation": operation,
+        "reference_archive": RESULTS_ARCHIVE,
+        "schema_version": 2,
+        "app_url_sha256": hashlib.sha256(url.geturl().encode()).hexdigest(),
+    }
+    if operation == "smoke":
+        receipt["headless_startup"] = True
+    print(json.dumps(receipt))
 
 
 if __name__ == "__main__":

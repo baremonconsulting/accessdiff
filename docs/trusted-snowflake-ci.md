@@ -124,9 +124,11 @@ Select `deploy` for the first deployment of the reviewed `main` revision.
 Select `update` with the full approved `revision` SHA to update the existing
 versioned app in place. The update checks the owner and runtime before upload
 and verifies the live stage, app URL and grants after upload. Select `verify`
-for a read-only check of the application and stored V2 reference runs. The job
-reports the CLI version, runtime and a digest of the app URL. Verify that the
-updated app starts and that an ordinary viewer can open it in a live session.
+for a read-only check of the application and stored V2 reference runs. Select
+`smoke` with the full approved `revision` SHA to run the existing application
+headlessly through Snowflake CLI after those checks. The job reports the CLI
+version, runtime and a digest of the app URL. Verify ordinary viewer access
+separately in Snowsight.
 
 ## Reproduce from a clean checkout
 
