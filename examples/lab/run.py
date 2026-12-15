@@ -27,6 +27,8 @@ from examples.reference.ci_run import render_summary
 from examples.reports.contract import scoped_examples
 
 WORKFLOW = ".github/workflows/lab-lifecycle.yml"
+VALIDATION_BRANCH = "validation/snowflake-naming"
+VALIDATION_REF = f"refs/heads/{VALIDATION_BRANCH}"
 SUITE = database.REFERENCE_SQL.parent / "expectations-v2.yaml"
 COMMIT = r"[0-9a-f]{40}"
 HASH = r"[0-9a-f]{64}"
@@ -65,10 +67,10 @@ class Run:
         )
         require(
             os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
-            and os.environ.get("GITHUB_REF") == "refs/heads/main"
+            and os.environ.get("GITHUB_REF") == VALIDATION_REF
             and os.environ.get("GITHUB_WORKFLOW_REF")
-            == f"{repository}/{WORKFLOW}@refs/heads/main",
-            "Use the lab lifecycle workflow on main",
+            == f"{repository}/{WORKFLOW}@{VALIDATION_REF}",
+            "Use the lab lifecycle workflow on the approved validation branch",
         )
         return cls(number, revision, config_sha256)
 
@@ -226,7 +228,7 @@ def verify_prepared_recovery(original, recovery, config, metadata, prepared):
         and prior["event"] == "workflow_dispatch"
         and prior["run_attempt"] == 1
         and prior["path"] == WORKFLOW
-        and prior["head_branch"] == "main"
+        and prior["head_branch"] == VALIDATION_BRANCH
         and prior["head_sha"] == original.revision
         and all(
             prior[key]["full_name"] == config.repository
@@ -272,7 +274,7 @@ def verify_prepared_recovery(original, recovery, config, metadata, prepared):
         and entry["expired"] is False
         and source["id"] == number
         and source["head_sha"] == original.revision
-        and source["head_branch"] == "main"
+        and source["head_branch"] == VALIDATION_BRANCH
         and all(
             str(source[key]) == config.repository_id
             for key in ("repository_id", "head_repository_id")

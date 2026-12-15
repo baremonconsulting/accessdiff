@@ -97,7 +97,7 @@ def check_distributions(directory: Path) -> tuple[Path, Path, str]:
             "docs/run-report-v2.schema.json",
             "docs/trusted-snowflake-ci.md",
             "docs/migration.md",
-            ".github/workflows/snowflake-reference-checks.yml",
+            ".github/workflows/acd8-trusted-ci.yml",
             ".github/workflows/lab-lifecycle.yml",
             ".github/workflows/lab-phase.yml",
             "examples/lab/config.example.toml",

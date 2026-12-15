@@ -142,11 +142,11 @@ class LabConfigTests(unittest.TestCase):
         config = Config.load(CONFIG_TEXT)
         env = {
             "GITHUB_EVENT_NAME": "workflow_dispatch",
-            "GITHUB_REF": "refs/heads/main",
+            "GITHUB_REF": run.VALIDATION_REF,
             "GITHUB_RUN_ID": "123",
             "GITHUB_RUN_ATTEMPT": "1",
             "GITHUB_SHA": "a" * 40,
-            "GITHUB_WORKFLOW_REF": f"{config.repository}/{run.WORKFLOW}@refs/heads/main",
+            "GITHUB_WORKFLOW_REF": f"{config.repository}/{run.WORKFLOW}@{run.VALIDATION_REF}",
             "GITHUB_REPOSITORY": config.repository,
             "GITHUB_REPOSITORY_ID": config.repository_id,
             "GITHUB_REPOSITORY_OWNER_ID": config.owner_id,
@@ -159,6 +159,7 @@ class LabConfigTests(unittest.TestCase):
         for key, wrong in (
             ("GITHUB_RUN_ATTEMPT", "2"),
             ("GITHUB_REF", "refs/heads/feature"),
+            ("GITHUB_REF", "refs/heads/main"),
             ("GITHUB_WORKFLOW_REF", "reusable.yml"),
             ("LAB_EXPECTED_REVISION", "b" * 40),
         ):
@@ -414,7 +415,7 @@ class LabLifecycleTests(unittest.TestCase):
             "event": "workflow_dispatch",
             "run_attempt": 1,
             "path": run.WORKFLOW,
-            "head_branch": "main",
+            "head_branch": run.VALIDATION_BRANCH,
             "head_sha": original.revision,
             "repository": repository,
             "head_repository": repository,
@@ -422,7 +423,7 @@ class LabLifecycleTests(unittest.TestCase):
         source = {
             "id": 122,
             "head_sha": original.revision,
-            "head_branch": "main",
+            "head_branch": run.VALIDATION_BRANCH,
             "repository_id": repository["id"],
             "head_repository_id": repository["id"],
         }

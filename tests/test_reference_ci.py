@@ -448,7 +448,7 @@ class TrustedWorkflowTests(unittest.TestCase):
             )
 
     def test_writer_oidc_subject_uses_immutable_repository_ids(self):
-        workflow = ROOT / ".github/workflows/snowflake-reference-checks.yml"
+        workflow = ROOT / ".github/workflows/acd8-trusted-ci.yml"
         jobs = yaml.load(workflow.read_text(), Loader=yaml.BaseLoader)["jobs"]
         environment = jobs["persist"]["environment"]
         setup = (ROOT / "examples/results/ci-writer.sql").read_text()
@@ -458,7 +458,7 @@ class TrustedWorkflowTests(unittest.TestCase):
         self.assertIn("OIDC_AUDIENCE_LIST", setup)
 
     def test_writer_runs_after_assembly_even_if_a_profile_fails(self):
-        workflow = ROOT / ".github/workflows/snowflake-reference-checks.yml"
+        workflow = ROOT / ".github/workflows/acd8-trusted-ci.yml"
         jobs = yaml.load(workflow.read_text(), Loader=yaml.BaseLoader)["jobs"]
         self.assertEqual(
             jobs["persist"]["if"],
@@ -471,7 +471,7 @@ class TrustedWorkflowTests(unittest.TestCase):
             (workflows / "public-checks.yml").read_text(), Loader=yaml.BaseLoader
         )
         live = yaml.load(
-            (workflows / "snowflake-reference-checks.yml").read_text(),
+            (workflows / "acd8-trusted-ci.yml").read_text(),
             Loader=yaml.BaseLoader,
         )
         self.assertIn("pull_request", public["on"])

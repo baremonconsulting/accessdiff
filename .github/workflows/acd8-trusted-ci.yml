@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       expected_revision:
-        description: Full, approved commit SHA on main
+        description: Full approved SHA on the validation branch
         required: true
         type: string
       phase:
@@ -38,13 +38,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
-      - name: Require the approved main revision
+      - name: Require the approved validation revision
         env:
           EXPECTED_REVISION: ${{ inputs.expected_revision }}
         run: |
-          if [[ "$GITHUB_REF" != "refs/heads/main" ||
-                "$GITHUB_WORKFLOW_REF" != "$GITHUB_REPOSITORY/.github/workflows/snowflake-reference-checks.yml@refs/heads/main" ]]; then
-            echo "Dispatch Snowflake reference checks on main." >&2
+          if [[ "$GITHUB_REF" != "refs/heads/validation/snowflake-naming" ||
+                "$GITHUB_WORKFLOW_REF" != "$GITHUB_REPOSITORY/.github/workflows/acd8-trusted-ci.yml@refs/heads/validation/snowflake-naming" ]]; then
+            echo "Dispatch Snowflake reference checks on the validation branch." >&2
             exit 1
           fi
           if [[ ! "$EXPECTED_REVISION" =~ ^[0-9a-f]{40}$ || "$EXPECTED_REVISION" != "$GITHUB_SHA" ]]; then

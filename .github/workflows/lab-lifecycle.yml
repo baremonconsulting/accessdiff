@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       expected_revision:
-        description: Full approved SHA on main
+        description: Full approved SHA on the validation branch
         required: true
         type: string
       config_sha256:
@@ -55,7 +55,7 @@ jobs:
       - uses: ./.github/actions/lab-setup
         with:
           connector: "false"
-      - name: Require main, the approved SHA and a fresh attempt
+      - name: Require the validation branch, approved SHA and a fresh attempt
         env:
           LAB_OPERATION: ${{ inputs.operation }}
         run: |
