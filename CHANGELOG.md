@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Deploy the warehouse-runtime Streamlit viewer from a reviewed revision with
+  a dedicated GitHub Actions OIDC identity and read back its live metadata.
 - Compare stored attempts in Streamlit using the secure `RESULTS_V2` view.
   Refresh the attempt catalog and inspect the policy and test context of a
   selected regression.

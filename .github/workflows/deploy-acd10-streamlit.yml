@@ -1,0 +1,54 @@
+name: Deploy ACD-10 Streamlit viewer
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: First deployment or readback of an existing deployment
+        required: true
+        type: choice
+        default: deploy
+        options:
+          - deploy
+          - verify
+
+permissions: {}
+
+concurrency:
+  group: acd10-streamlit-live-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository_id == '1490453653' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: snowflake-streamlit-deploy
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the deployment workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check out the approved Streamlit source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: a0082b90cf64e14f3100a3be8741e309bcf0daec
+          path: streamlit-source
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install the pinned Snowflake CLI
+        run: |
+          python -m venv "$RUNNER_TEMP/acd10-snow"
+          env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+            "$RUNNER_TEMP/acd10-snow/bin/python" -m pip install snowflake-cli==3.34.0
+      - name: Run the Streamlit operation
+        env:
+          ACD10_SNOWFLAKE_DEPLOY_PROFILE: ${{ secrets.ACD10_SNOWFLAKE_DEPLOY_PROFILE }}
+          ACD10_STREAMLIT_OPERATION: ${{ inputs.operation }}
+        run: |
+          "$RUNNER_TEMP/acd10-snow/bin/python" .github/scripts/deploy_acd10_streamlit.py streamlit-source

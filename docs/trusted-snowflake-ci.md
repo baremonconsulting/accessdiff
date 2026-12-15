@@ -112,6 +112,19 @@ GitHub logs, summaries and artifacts contain synthetic identifiers, fixed
 diagnostics and revisions. Connection profiles, SQL exceptions, raw rows
 and query IDs stay in restricted evidence.
 
+## Streamlit deployment
+
+The manually dispatched **Deploy ACD-10 Streamlit viewer** workflow uses
+the `snowflake-streamlit-deploy` environment on `main`. Its Snowflake
+service identity holds the dedicated app owner role and uses the
+environment-specific immutable OIDC subject. Keep the approved deployment
+profile in the environment secret `ACD10_SNOWFLAKE_DEPLOY_PROFILE`.
+
+Select `deploy` for the first deployment of the pinned application
+revision. Select `verify` to check the existing application and the stored
+V2 reference runs. The job reports the CLI version, runtime and a digest of
+the app URL. Verify the app under an ordinary viewer role in a live session.
+
 ## Reproduce from a clean checkout
 
 Check out the revision under review and install the package with the locked

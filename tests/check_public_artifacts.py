@@ -100,6 +100,8 @@ def check_distributions(directory: Path) -> tuple[Path, Path, str]:
             ".github/workflows/snowflake-reference-checks.yml",
             ".github/workflows/lab-lifecycle.yml",
             ".github/workflows/lab-phase.yml",
+            ".github/workflows/deploy-acd10-streamlit.yml",
+            ".github/scripts/deploy_acd10_streamlit.py",
             "examples/lab/config.example.toml",
             "examples/results/report_v2.py",
             "examples/results/sql/50-ingest-report-v2.sql",
@@ -115,6 +117,7 @@ def check_distributions(directory: Path) -> tuple[Path, Path, str]:
             "tests/streamlit/test_stored_app.py",
             "tests/test_compare.py",
             "tests/test_diff_command.py",
+            "tests/test_acd10_streamlit_deployment.py",
             "tests/test_report_pipeline.py",
             *(
                 path.relative_to(ROOT).as_posix()
