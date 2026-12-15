@@ -1,4 +1,4 @@
-"""Portable checks of the ACD-4 reference data and policy expressions."""
+"""Portable checks of the reference data and policy expressions."""
 
 import io
 import json
@@ -15,7 +15,7 @@ from unittest.mock import MagicMock, Mock, call, patch
 from examples.reference import check_phase
 
 ROOT = check_phase.FIXTURE
-PREFIX = "ACCESSDIFF_ACD4.REFERENCE."
+PREFIX = "BAREMON_ACCESS_REFERENCE.REFERENCE."
 
 
 def sql(name):
@@ -238,9 +238,9 @@ class ReferenceSessionTests(unittest.TestCase):
                 connector.connect = MagicMock()
                 connector.connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value = cursor
                 env = {
-                    "ACCESSDIFF_REFERENCE_PROFILE": "a_service",
-                    "ACCESSDIFF_REFERENCE_PHASE": phase,
-                    "ACCESSDIFF_PROFILE_TOML": profile_text,
+                    "SNOWFLAKE_REFERENCE_PROFILE": "a_service",
+                    "SNOWFLAKE_REFERENCE_PHASE": phase,
+                    "SNOWFLAKE_REFERENCE_PROFILE_TOML": profile_text,
                     "GITHUB_RUN_ID": "10",
                     "GITHUB_RUN_ATTEMPT": "1",
                 }
@@ -275,7 +275,9 @@ class ReferenceSessionTests(unittest.TestCase):
                     "WORKLOAD_IDENTITY",
                 )
                 params = connector.connect.call_args.kwargs["session_parameters"]
-                self.assertEqual(params["QUERY_TAG"], f"ACD4:10:1:{phase}:a_service")
+                self.assertEqual(
+                    params["QUERY_TAG"], f"snowflake-reference:10:1:{phase}:a_service"
+                )
                 self.assertIs(params["USE_CACHED_RESULT"], False)
 
 

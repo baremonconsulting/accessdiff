@@ -6,7 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from accessdiff.compare import (
+from baremon_access_regression.compare import (
     CaseOutcome,
     Change,
     compare_runs,
@@ -172,10 +172,14 @@ class ReportV1Tests(unittest.TestCase):
 
     def test_rejects_unsupported_versions_and_internal_reports(self):
         self.doc["schema_version"] = 2
-        with self.assertRaisesRegex(ValueError, "sanitized AccessDiff V1"):
+        with self.assertRaisesRegex(
+            ValueError, "sanitized Baremon Access Regression V1"
+        ):
             self.read_doc()
         self.doc.update(schema_version=1, visibility="internal")
-        with self.assertRaisesRegex(ValueError, "sanitized AccessDiff V1"):
+        with self.assertRaisesRegex(
+            ValueError, "sanitized Baremon Access Regression V1"
+        ):
             self.read_doc()
 
     def test_rejects_query_ids_and_unverified_terminal_results(self):

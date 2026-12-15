@@ -1,4 +1,4 @@
-name: Synthetic Snowflake lab lifecycle
+name: Snowflake access regression lab
 
 on:
   workflow_dispatch:
@@ -31,7 +31,7 @@ on:
 
 permissions: {}
 concurrency:
-  group: accessdiff-lab-lifecycle
+  group: snowflake-regression-lab
   cancel-in-progress: false
 
 env:
@@ -73,7 +73,7 @@ jobs:
     if: inputs.operation == 'exercise'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: accessdiff-lab-owner
+    environment: snowflake-lab-owner
     permissions:
       contents: read
       id-token: write
@@ -85,7 +85,7 @@ jobs:
       - uses: ./.github/actions/lab-setup
       - name: Verify scope and create run-owned objects
         env:
-          ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
+          SNOWFLAKE_REGRESSION_LAB_CONFIG: ${{ secrets.SNOWFLAKE_REGRESSION_LAB_CONFIG }}
         run: |
           umask 077
           mkdir evidence
@@ -109,7 +109,7 @@ jobs:
       config_sha256: ${{ inputs.config_sha256 }}
     # Pass the name so each phase job can use its own environment secret.
     secrets:
-      ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
+      SNOWFLAKE_REGRESSION_LAB_CONFIG: ${{ secrets.SNOWFLAKE_REGRESSION_LAB_CONFIG }}
 
   row_loss:
     needs: baseline
@@ -122,7 +122,7 @@ jobs:
       revision: ${{ inputs.expected_revision }}
       config_sha256: ${{ inputs.config_sha256 }}
     secrets:
-      ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
+      SNOWFLAKE_REGRESSION_LAB_CONFIG: ${{ secrets.SNOWFLAKE_REGRESSION_LAB_CONFIG }}
 
   row_restored:
     needs: row_loss
@@ -135,7 +135,7 @@ jobs:
       revision: ${{ inputs.expected_revision }}
       config_sha256: ${{ inputs.config_sha256 }}
     secrets:
-      ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
+      SNOWFLAKE_REGRESSION_LAB_CONFIG: ${{ secrets.SNOWFLAKE_REGRESSION_LAB_CONFIG }}
 
   mask_loss:
     needs: row_restored
@@ -148,7 +148,7 @@ jobs:
       revision: ${{ inputs.expected_revision }}
       config_sha256: ${{ inputs.config_sha256 }}
     secrets:
-      ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
+      SNOWFLAKE_REGRESSION_LAB_CONFIG: ${{ secrets.SNOWFLAKE_REGRESSION_LAB_CONFIG }}
 
   restored:
     needs: mask_loss
@@ -161,14 +161,14 @@ jobs:
       revision: ${{ inputs.expected_revision }}
       config_sha256: ${{ inputs.config_sha256 }}
     secrets:
-      ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
+      SNOWFLAKE_REGRESSION_LAB_CONFIG: ${{ secrets.SNOWFLAKE_REGRESSION_LAB_CONFIG }}
 
   readback:
     name: Verify the stored results as the result viewer
     needs: restored
     runs-on: ubuntu-24.04
     timeout-minutes: 8
-    environment: accessdiff-lab-results_viewer
+    environment: snowflake-lab-results-viewer
     permissions:
       contents: read
       id-token: write
@@ -188,7 +188,7 @@ jobs:
           path: evidence
       - name: Match each stored result to its archived report
         env:
-          ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
+          SNOWFLAKE_REGRESSION_LAB_CONFIG: ${{ secrets.SNOWFLAKE_REGRESSION_LAB_CONFIG }}
         run: |
           umask 077
           python -m examples.lab readback evidence evidence/readback.json
@@ -204,7 +204,7 @@ jobs:
     needs: readback
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: accessdiff-lab-owner
+    environment: snowflake-lab-owner
     permissions:
       contents: read
       id-token: write
@@ -220,7 +220,7 @@ jobs:
           path: evidence
       - name: Verify ownership, remove the planned objects and verify the foreign control
         env:
-          ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
+          SNOWFLAKE_REGRESSION_LAB_CONFIG: ${{ secrets.SNOWFLAKE_REGRESSION_LAB_CONFIG }}
         run: |
           umask 077
           python -m examples.lab cleanup evidence/readback.json evidence/cleanup.json
@@ -237,7 +237,7 @@ jobs:
     if: ${{ always() && !cancelled() && needs.prepare.result == 'success' && needs.readback.result != 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
-    environment: accessdiff-lab-owner
+    environment: snowflake-lab-owner
     permissions:
       contents: read
       id-token: write
@@ -249,7 +249,7 @@ jobs:
       - uses: ./.github/actions/lab-setup
       - name: Read back and restore the known policies
         env:
-          ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
+          SNOWFLAKE_REGRESSION_LAB_CONFIG: ${{ secrets.SNOWFLAKE_REGRESSION_LAB_CONFIG }}
         run: python -m examples.lab restore
 
   recover:
@@ -258,7 +258,7 @@ jobs:
     if: inputs.operation != 'exercise'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: accessdiff-lab-owner
+    environment: snowflake-lab-owner
     permissions:
       actions: read
       contents: read
@@ -279,12 +279,12 @@ jobs:
       - name: Restore the known baseline
         if: inputs.operation == 'restore'
         env:
-          ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
+          SNOWFLAKE_REGRESSION_LAB_CONFIG: ${{ secrets.SNOWFLAKE_REGRESSION_LAB_CONFIG }}
         run: python -m examples.lab restore
       - name: Resume verified cleanup
         if: inputs.operation == 'cleanup'
         env:
-          ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
+          SNOWFLAKE_REGRESSION_LAB_CONFIG: ${{ secrets.SNOWFLAKE_REGRESSION_LAB_CONFIG }}
         run: |
           umask 077
           python -m examples.lab cleanup evidence/readback.json evidence/cleanup.json
@@ -316,7 +316,7 @@ jobs:
       - name: Verify the original failure, restoration and preparation artifact
         if: inputs.operation == 'cleanup-prepared'
         env:
-          ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
+          SNOWFLAKE_REGRESSION_LAB_CONFIG: ${{ secrets.SNOWFLAKE_REGRESSION_LAB_CONFIG }}
         run: |
           umask 077
           python -m examples.lab verify-prepared-cleanup \
@@ -333,7 +333,7 @@ jobs:
       - name: Clean up a preparation with no stored results
         if: inputs.operation == 'cleanup-prepared'
         env:
-          ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
+          SNOWFLAKE_REGRESSION_LAB_CONFIG: ${{ secrets.SNOWFLAKE_REGRESSION_LAB_CONFIG }}
         run: |
           umask 077
           python -m examples.lab cleanup-prepared \

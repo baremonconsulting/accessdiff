@@ -1,4 +1,4 @@
-name: Exercise a Snowflake lab phase
+name: Check a Snowflake regression lab phase
 
 on:
   workflow_call:
@@ -13,7 +13,7 @@ on:
         required: true
         type: string
     secrets:
-      ACCESSDIFF_LAB_CONFIG:
+      SNOWFLAKE_REGRESSION_LAB_CONFIG:
         required: true
 
 permissions: {}
@@ -28,7 +28,7 @@ jobs:
     name: Verify the applied policy for ${{ inputs.phase }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
-    environment: accessdiff-lab-owner
+    environment: snowflake-lab-owner
     permissions:
       contents: read
       id-token: write
@@ -44,7 +44,7 @@ jobs:
           path: evidence
       - name: Verify policy bodies and attachments before the readers start
         env:
-          ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
+          SNOWFLAKE_REGRESSION_LAB_CONFIG: ${{ secrets.SNOWFLAKE_REGRESSION_LAB_CONFIG }}
         run: |
           umask 077
           python -m examples.lab policy "$LAB_PHASE" evidence/prepared.json evidence/policy.json
@@ -60,14 +60,20 @@ jobs:
     needs: policy
     runs-on: ubuntu-24.04
     timeout-minutes: 8
-    environment: accessdiff-lab-${{ matrix.profile }}
+    environment: ${{ matrix.environment }}
     permissions:
       contents: read
       id-token: write
     strategy:
       fail-fast: false
       matrix:
-        profile: [a_service, a_agent, b_service]
+        include:
+          - profile: a_service
+            environment: snowflake-lab-reader-a-service
+          - profile: a_agent
+            environment: snowflake-lab-reader-a-agent
+          - profile: b_service
+            environment: snowflake-lab-reader-b-service
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,7 +86,7 @@ jobs:
           path: evidence
       - name: Collect a sanitized result from this identity
         env:
-          ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
+          SNOWFLAKE_REGRESSION_LAB_CONFIG: ${{ secrets.SNOWFLAKE_REGRESSION_LAB_CONFIG }}
           LAB_PROFILE: ${{ matrix.profile }}
         run: |
           umask 077
@@ -143,7 +149,7 @@ jobs:
     if: ${{ !cancelled() && needs.assemble.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
-    environment: accessdiff-lab-results_writer
+    environment: snowflake-lab-results-writer
     permissions:
       contents: read
       id-token: write
@@ -159,7 +165,7 @@ jobs:
           path: result
       - name: Submit the archived report and check the phase verdict
         env:
-          ACCESSDIFF_LAB_CONFIG: ${{ secrets.ACCESSDIFF_LAB_CONFIG }}
+          SNOWFLAKE_REGRESSION_LAB_CONFIG: ${{ secrets.SNOWFLAKE_REGRESSION_LAB_CONFIG }}
         run: |
           umask 077
           python -m examples.lab persist "$LAB_PHASE" result result/stored.json

@@ -17,7 +17,7 @@ from tempfile import NamedTemporaryFile
 from typing import TYPE_CHECKING, Literal, TypedDict
 
 if TYPE_CHECKING:
-    from accessdiff.suite import Suite
+    from baremon_access_regression.suite import Suite
 
 LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 TOOL_VERSION = re.compile(r"[0-9][A-Za-z0-9.!+_-]*")
@@ -56,7 +56,7 @@ def query_id(value: object) -> str | None:
 
 def tool_version() -> str | None:
     try:
-        return version("accessdiff")
+        return version("baremon-access-regression")
     except PackageNotFoundError:
         return None
 

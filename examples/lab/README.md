@@ -1,6 +1,6 @@
 # Reproducible Snowflake lab
 
-The [Synthetic Snowflake lab lifecycle](../../.github/workflows/lab-lifecycle.yml)
+The [Snowflake access regression lab](../../.github/workflows/lab-lifecycle.yml)
 workflow creates a synthetic fixture and a versioned result store in two dedicated
 schemas. It verifies both policies, collects results under three separate
 identities, writes and reads back the reports, and removes the objects made
@@ -9,7 +9,7 @@ for that run.
 ## One-time setup
 
 Use a disposable Snowflake Enterprise Edition or higher lab account. Start
-with a fresh namespace beginning with `ACCESSDIFF_LAB_` in
+with a fresh namespace beginning with `BAREMON_ACCESS_LAB_` in
 [the example configuration](config.example.toml).
 Supply the uppercase organization-account identifier, two schema names, four
 role names and six user names. The database is named for the namespace and the
@@ -23,17 +23,17 @@ before provisioning. [GitHub OIDC subject reference](https://docs.github.com/en/
 
 | GitHub environment | Snowflake user type | Role in configuration |
 | --- | --- | --- |
-| `accessdiff-lab-owner` | `SERVICE` | `owner` |
-| `accessdiff-lab-a_service` | `SERVICE` | `reader` |
-| `accessdiff-lab-a_agent` | `SERVICE_AGENT` | `reader` |
-| `accessdiff-lab-b_service` | `SERVICE` | `reader` |
-| `accessdiff-lab-results_writer` | `SERVICE` | `writer` |
-| `accessdiff-lab-results_viewer` | `SERVICE` | `viewer` |
+| `snowflake-lab-owner` | `SERVICE` | `owner` |
+| `snowflake-lab-reader-a-service` | `SERVICE` | `reader` |
+| `snowflake-lab-reader-a-agent` | `SERVICE_AGENT` | `reader` |
+| `snowflake-lab-reader-b-service` | `SERVICE` | `reader` |
+| `snowflake-lab-results-writer` | `SERVICE` | `writer` |
+| `snowflake-lab-results-viewer` | `SERVICE` | `viewer` |
 
 Create the six environments with a custom deployment branch rule for the
 `main` branch. Use the repository's deployment approval settings. Configure
-the same reviewed TOML as the environment-scoped `ACCESSDIFF_LAB_CONFIG`
-secret in each. The OIDC binding gives each job a distinct subject.
+the same reviewed TOML as the environment-scoped `SNOWFLAKE_REGRESSION_LAB_CONFIG`
+secret in each. Each role has one immutable subject with the configured repository and its own environment.
 [GitHub deployment environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
 
 Generate and review the one-time SQL, the configuration digest and the cleanup
@@ -45,7 +45,7 @@ outputs in a restricted directory outside the checkout.
 ```bash
 python -m pip install --only-binary=:all: --require-hashes -r tests/requirements-reference.txt
 umask 077
-private_dir="$HOME/.config/accessdiff"
+private_dir="$HOME/.config/baremon-access-regression"
 python -m examples.lab bootstrap "$private_dir/lab.toml" > "$private_dir/bootstrap.sql"
 python -m examples.lab fingerprint "$private_dir/lab.toml"
 python -m examples.lab cleanup-plan "$private_dir/lab.toml" > "$private_dir/cleanup-plan.txt"
@@ -105,9 +105,11 @@ profiles. The viewer log records the verified digest. See the
 [clean-checkout reproduction](../../docs/trusted-snowflake-ci.md#reproduce-from-a-clean-checkout)
 for the offline checks.
 
-Policy receipts, profile proofs, reports,
-writer receipts and readback are available as workflow artifacts. Runtime
-versions and query tags allow correlation with restricted Snowflake history.
+The report ID is `snowflake-regression-<GitHub run ID>-<phase>`. Policy receipts,
+profile proofs, reports, writer receipts and readback are workflow artifacts.
+The query tag uses `snowflake-regression:<GitHub run ID>:1:<step>:<identity>`.
+Use it with the original workflow run ID and source revision when reading
+restricted Snowflake history.
 Keep private query IDs and connection or account metadata in restricted
 evidence.
 
@@ -150,3 +152,7 @@ For a revision mismatch in `restore` or `cleanup`, an unavailable artifact,
 or another failure before readback, review the retained evidence and generated
 cleanup plan with the lab administrator. Verify the reserved objects are clear
 before starting a fresh exercise.
+
+For earlier lab runs, use their original configuration and source revision.
+The [migration guide](../../docs/migration.md#historical-runs) maps the previous
+identifiers to the current workflows.

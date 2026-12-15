@@ -2,8 +2,18 @@
 
 from dataclasses import dataclass
 
-from accessdiff.compare import IDENTIFIER, RUN_ERRORS, CaseOutcome, ComparisonReport
-from accessdiff.report import DEVIATION_MESSAGES, LABEL, MAX_ATTEMPT, valid_timestamp
+from baremon_access_regression.compare import (
+    IDENTIFIER,
+    RUN_ERRORS,
+    CaseOutcome,
+    ComparisonReport,
+)
+from baremon_access_regression.report import (
+    DEVIATION_MESSAGES,
+    LABEL,
+    MAX_ATTEMPT,
+    valid_timestamp,
+)
 
 RESULTS_VIEW = "RESULTS_V2"
 UTC_FORMAT = 'YYYY-MM-DD"T"HH24:MI:SS.FF6"Z"'

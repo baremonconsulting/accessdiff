@@ -11,23 +11,27 @@ from pathlib import Path
 
 import yaml
 
-from accessdiff.evaluation import RowExpectation, deviation, row_deviation
-from accessdiff.profiles import (
+from baremon_access_regression.evaluation import (
+    RowExpectation,
+    deviation,
+    row_deviation,
+)
+from baremon_access_regression.profiles import (
     ACCOUNT,
     CONNECTION_FIELDS,
     Profile,
     Profiles,
     load_profiles,
 )
-from accessdiff.report import (
+from baremon_access_regression.report import (
     DEVIATION_MESSAGES,
     CaseResult,
     RunReport,
     query_id,
     runtime_versions,
 )
-from accessdiff.session import Cursor, connect_profile, verify_context
-from accessdiff.suite import (
+from baremon_access_regression.session import Cursor, connect_profile, verify_context
+from baremon_access_regression.suite import (
     Case,
     ExpectationCase,
     Suite,
@@ -91,7 +95,7 @@ def validate_run(
         if isinstance(case, ExpectationCase) and case.control_profile is not None
     ]
     names = {case.profile for case in cases} | {control for _, control in controls}
-    tag_prefix = "ACD5" if query_tag is None else query_tag
+    tag_prefix = "snowflake-access-check" if query_tag is None else query_tag
     if not matches(QUERY_TAG, tag_prefix) or any(
         len(tag_prefix) + len(name) + 1 > MAX_QUERY_TAG_LENGTH for name in names
     ):

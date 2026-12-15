@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
-from accessdiff.session import (
+from baremon_access_regression.session import (
     CONTEXT_SQL,
     ContextError,
     github_id_token,
@@ -73,7 +73,7 @@ class PilotChecks(unittest.TestCase):
         }
         with (
             patch.dict("os.environ", supplied, clear=True),
-            patch("accessdiff.session.HTTPSConnection") as https,
+            patch("baremon_access_regression.session.HTTPSConnection") as https,
         ):
             connection = https.return_value
             response = connection.getresponse.return_value.__enter__.return_value
@@ -107,7 +107,7 @@ class PilotChecks(unittest.TestCase):
         }
         with (
             patch.dict("os.environ", supplied, clear=True),
-            patch("accessdiff.session.HTTPSConnection") as https,
+            patch("baremon_access_regression.session.HTTPSConnection") as https,
         ):
             with self.assertRaises(ContextError):
                 github_id_token(PROFILE["account"])

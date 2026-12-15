@@ -8,14 +8,14 @@ Snowpark package provided by Snowflake.
 ## Install in the synthetic lab
 
 Use a disposable Snowflake account or schema. The scripts below use the
-[ACD-4 lab](../reference/README.md) warehouse and keep the result objects
+[reference fixture](../reference/README.md) warehouse and keep the result objects
 in a separate transient database.
 
 1. Run [00-provision-lab.sql](sql/00-provision-lab.sql) as the lab administrator.
    It creates the dedicated database, schema and three result roles. Provide
-   the existing fixture warehouse `ACCESSDIFF_ACD4_WH`.
-2. Connect as `ACCESSDIFF_ACD7_OWNER`, select that warehouse and run
-   `USE SCHEMA ACCESSDIFF_ACD7.REPORTING`. Run [10-report-artifacts-v1.sql](sql/10-report-artifacts-v1.sql),
+   the existing fixture warehouse `BAREMON_ACCESS_REFERENCE_WH`.
+2. Connect as `BAREMON_ACCESS_RESULTS_OWNER`, select that warehouse and run
+   `USE SCHEMA BAREMON_ACCESS_RESULTS.REPORTING`. Run [10-report-artifacts-v1.sql](sql/10-report-artifacts-v1.sql),
    [20-ingest-report-v1.sql](sql/20-ingest-report-v1.sql),
    [30-results-v1.sql](sql/30-results-v1.sql), then [40-grant-lab.sql](sql/40-grant-lab.sql).
    Provision once in a new namespace. The create statements stop on existing
@@ -28,9 +28,9 @@ in a separate transient database.
 
 | Role | Granted access |
 | --- | --- |
-| `ACCESSDIFF_ACD4_READER` | Read the policy-protected fixture. |
-| `ACCESSDIFF_ACD7_WRITER` | Call `INGEST_RUN_REPORT_V1(VARCHAR)`. |
-| `ACCESSDIFF_ACD7_VIEWER` | Select `RESULTS_V1`. |
+| `BAREMON_ACCESS_REFERENCE_READER` | Read the policy-protected fixture. |
+| `BAREMON_ACCESS_RESULTS_WRITER` | Call `INGEST_RUN_REPORT_V1(VARCHAR)`. |
+| `BAREMON_ACCESS_RESULTS_VIEWER` | Select `RESULTS_V1`. |
 
 For a deployment-specific namespace, install the three versioned result
 scripts (10, 20 and 30) under its owner using the selected target schema,
@@ -48,10 +48,10 @@ from pathlib import Path
 
 payload = Path("report.json").read_text(encoding="utf-8")
 status, = cursor.execute(
-    "CALL ACCESSDIFF_ACD7.REPORTING.INGEST_RUN_REPORT_V1(?)", (payload,)
+    "CALL BAREMON_ACCESS_RESULTS.REPORTING.INGEST_RUN_REPORT_V1(?)", (payload,)
 ).fetchone()
 if status != "ACCEPTED":
-    raise ValueError("AccessDiff report was rejected")
+    raise ValueError("Baremon Access Regression report was rejected")
 ```
 
 The procedure validates the report and binds the normalized data in one insert.
@@ -73,7 +73,7 @@ attempt number to record a new execution. Keep `run_id` stable across attempts.
 ```sql
 SELECT RUN_ID, ATTEMPT, PREVIOUS_ATTEMPT, RUN_STATUS,
        PROFILE, PROFILE_REPORTED, TEST_ID, TEST_STATUS, DIAGNOSTIC
-FROM ACCESSDIFF_ACD7.REPORTING.RESULTS_V1
+FROM BAREMON_ACCESS_RESULTS.REPORTING.RESULTS_V1
 ORDER BY RUN_ID, ATTEMPT, PROFILE, TEST_ID;
 ```
 
@@ -145,8 +145,8 @@ procedure usage to the writer role and view selection to the viewer role. For
 the roles in the synthetic lab above:
 
 ```sql
-GRANT USAGE ON PROCEDURE INGEST_RUN_REPORT_V2(VARCHAR) TO ROLE ACCESSDIFF_ACD7_WRITER;
-GRANT SELECT ON VIEW RESULTS_V2 TO ROLE ACCESSDIFF_ACD7_VIEWER;
+GRANT USAGE ON PROCEDURE INGEST_RUN_REPORT_V2(VARCHAR) TO ROLE BAREMON_ACCESS_RESULTS_WRITER;
+GRANT SELECT ON VIEW RESULTS_V2 TO ROLE BAREMON_ACCESS_RESULTS_VIEWER;
 ```
 
 Use the [V2 JSON report](../../docs/run-report-v2.md) with

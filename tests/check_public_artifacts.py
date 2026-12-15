@@ -25,13 +25,14 @@ import importlib.resources
 import importlib.util
 import sys
 
-from accessdiff import evaluation, profiles, report_assembly, report_storage, runner, session, suite
+from baremon_access_regression import evaluation, profiles, report_assembly, report_storage, runner, session, suite
 
-assert "accessdiff.cli" not in sys.modules
+assert "baremon_access_regression.cli" not in sys.modules
 assert "examples.pilot" not in sys.modules
-assert importlib.util.find_spec("accessdiff.pilot") is None
+assert importlib.util.find_spec("baremon_access_regression.pilot") is None
 assert importlib.util.find_spec("snowflake") is None
-assert importlib.resources.files("accessdiff").joinpath("py.typed").is_file()
+assert importlib.util.find_spec("accessdiff") is None
+assert importlib.resources.files("baremon_access_regression").joinpath("py.typed").is_file()
 """
 
 
@@ -85,16 +86,21 @@ def check_distributions(directory: Path) -> tuple[Path, Path, str]:
         ]
         license_path = metadata_path.removesuffix("METADATA") + "licenses/LICENSE"
         check_metadata(archive.read(metadata_path), archive.read(license_path), project)
-        archive.getinfo("accessdiff/py.typed")
+        archive.getinfo("baremon_access_regression/py.typed")
 
     with tarfile.open(sdist) as archive:
         directory_name = sdist.name.removesuffix(".tar.gz")
-        archive.getmember(f"{directory_name}/src/accessdiff/py.typed")
+        archive.getmember(f"{directory_name}/src/baremon_access_regression/py.typed")
         archive.getmember(f"{directory_name}/examples/pilot.py")
         for name in (
             "docs/run-report-v1.schema.json",
             "docs/run-report-v2.schema.json",
             "docs/trusted-snowflake-ci.md",
+            "docs/migration.md",
+            ".github/workflows/snowflake-reference-checks.yml",
+            ".github/workflows/lab-lifecycle.yml",
+            ".github/workflows/lab-phase.yml",
+            "examples/lab/config.example.toml",
             "examples/results/report_v2.py",
             "examples/results/sql/50-ingest-report-v2.sql",
             "examples/results/sql/60-results-v2.sql",
@@ -146,7 +152,7 @@ def write_reference_profiles(path: Path) -> None:
 
 
 def check_installed_cli(artifact: Path, wheelhouse: Path, version: str) -> None:
-    with TemporaryDirectory(prefix="accessdiff-install-") as directory:
+    with TemporaryDirectory(prefix="baremon-access-regression-install-") as directory:
         env = Path(directory)
         process_env = os.environ.copy()
         process_env.pop("PYTHONPATH", None)
@@ -155,7 +161,7 @@ def check_installed_cli(artifact: Path, wheelhouse: Path, version: str) -> None:
         scripts = env / ("Scripts" if os.name == "nt" else "bin")
         suffix = ".exe" if os.name == "nt" else ""
         python = scripts / f"python{suffix}"
-        cli = scripts / f"accessdiff{suffix}"
+        cli = scripts / f"baremon-access-regression{suffix}"
         profiles_path = env / "reference-profiles.toml"
         write_reference_profiles(profiles_path)
         validate = [
@@ -178,7 +184,7 @@ def check_installed_cli(artifact: Path, wheelhouse: Path, version: str) -> None:
             [python, "-m", "pip", "check"],
             [cli, "check-profiles", ROOT / "examples/profiles.toml"],
             [cli, *validate],
-            [python, "-m", "accessdiff", *validate],
+            [python, "-m", "baremon_access_regression", *validate],
             [cli, "test", "--help"],
             [python, "-c", INSTALLED_IMPORT_CHECK],
             *(
@@ -200,17 +206,22 @@ def check_installed_cli(artifact: Path, wheelhouse: Path, version: str) -> None:
             ),
         ):
             subprocess.run(command, cwd=env, env=process_env, check=True)
-        for command in ([cli, "--version"], [python, "-m", "accessdiff", "--version"]):
+        for command in (
+            [cli, "--version"],
+            [python, "-m", "baremon_access_regression", "--version"],
+        ):
             output = subprocess.check_output(
                 command, cwd=env, env=process_env, text=True
             )
-            if output.strip() != f"accessdiff {version}":
+            if output.strip() != f"baremon-access-regression {version}":
                 raise ValueError(f"{artifact.name} CLI version differs from metadata")
     print(f"Verified fresh installation of {artifact.name}")
 
 
 def check_installations(wheel: Path, sdist: Path, version: str) -> None:
-    with TemporaryDirectory(prefix="accessdiff-dependencies-") as directory:
+    with TemporaryDirectory(
+        prefix="baremon-access-regression-dependencies-"
+    ) as directory:
         wheelhouse = Path(directory)
         subprocess.run(
             [

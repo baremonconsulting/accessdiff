@@ -1,4 +1,4 @@
-"""Load and validate AccessDiff connection profiles."""
+"""Load and validate Baremon Access Regression connection profiles."""
 
 import re
 import tomllib
@@ -26,7 +26,7 @@ CONNECTION_FIELDS = ("account", "user", "role", "warehouse", "database", "schema
 
 
 def validate_profiles(document: Mapping[str, object]) -> Profiles:
-    """Validate the shape of a decoded AccessDiff profile document."""
+    """Validate the shape of a decoded Baremon Access Regression profile document."""
     profiles = document.get("profiles")
     if (
         document.keys() != {"profiles"}

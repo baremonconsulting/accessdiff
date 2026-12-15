@@ -1,8 +1,8 @@
-# AccessDiff
+# Baremon Access Regression
 
-[![Public checks](https://github.com/baremonconsulting/accessdiff/actions/workflows/public-checks.yml/badge.svg?branch=main)](https://github.com/baremonconsulting/accessdiff/actions/workflows/public-checks.yml)
+[![Public checks](https://github.com/baremonconsulting/baremon-access-regression/actions/workflows/public-checks.yml/badge.svg?branch=main)](https://github.com/baremonconsulting/baremon-access-regression/actions/workflows/public-checks.yml)
 
-AccessDiff tests who can see which rows and values in Snowflake. It verifies
+Baremon Access Regression tests who can see which rows and values in Snowflake. It verifies
 each SQL session before querying and compares its result with versioned
 expectations. Separate `SERVICE` and `SERVICE_AGENT` sessions let a team check
 whether a policy change affects an ordinary service and an agent differently.
@@ -17,20 +17,20 @@ Public CI tests the CLI on Python 3.12 and 3.13. Install it from source with
 `venv` and `pip` to validate the bundled profile file locally.
 
 ```bash
-git clone https://github.com/baremonconsulting/accessdiff.git
-cd accessdiff
+git clone https://github.com/baremonconsulting/baremon-access-regression.git
+cd baremon-access-regression
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install .
-python -m accessdiff --version
-accessdiff check-profiles examples/profiles.toml
+python -m baremon_access_regression --version
+baremon-access-regression check-profiles examples/profiles.toml
 ```
 
 ## Run and inspect tests
 
-- [AccessDiff CLI and Python guide](docs/snowflake-testing.md) covers offline
+- [Baremon Access Regression CLI and Python guide](docs/snowflake-testing.md) covers offline
   suite validation, execution in Snowflake and local comparison of V1 and V2
-  reports with `accessdiff diff`.
+  reports with `baremon-access-regression diff`.
 - The [manual reference fixture](examples/reference/README.md) exercises
   row loss. The [automated synthetic lab](examples/lab/README.md) exercises
   both row loss and a masking regression.
@@ -51,5 +51,8 @@ Keep the checkout for the example suites, reports and Streamlit demo. The
 
 Maintainer [`baremonconsulting`](https://github.com/baremonconsulting).
 See [support](SUPPORT.md), [contributing](CONTRIBUTING.md) and the
-[security policy](SECURITY.md). AccessDiff is licensed under
+[security policy](SECURITY.md). Baremon Access Regression is licensed under
 [Apache License 2.0](LICENSE).
+
+The [migration guide](docs/migration.md) maps the former names and explains
+how to find earlier reports with their original IDs.

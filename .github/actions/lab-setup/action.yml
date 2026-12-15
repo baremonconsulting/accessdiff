@@ -18,7 +18,7 @@ runs:
         test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
         requirements=(-r tests/requirements-reference.txt)
         if [[ "$INCLUDE_CONNECTOR" == "true" ]]; then
-          requirements+=(-r tests/requirements-acd3.txt)
+          requirements+=(-r tests/requirements-snowflake.txt)
         fi
         unset ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN
         python -m pip install --no-deps .

@@ -7,8 +7,13 @@ import sys
 import tomllib
 from importlib.metadata import version as package_version
 
-from accessdiff.profiles import ACCOUNT, Profile, validate_profiles
-from accessdiff.session import ContextError, Cursor, github_id_token, verify_context
+from baremon_access_regression.profiles import ACCOUNT, Profile, validate_profiles
+from baremon_access_regression.session import (
+    ContextError,
+    Cursor,
+    github_id_token,
+    verify_context,
+)
 
 USER_TYPES = {"service": "SERVICE", "service_agent": "SERVICE_AGENT"}
 TICKET_ID = "ACD3-001"
@@ -65,8 +70,8 @@ def main() -> int:
     logging.disable(logging.CRITICAL)
     phase = "profile configuration"
     try:
-        name = os.environ["ACCESSDIFF_PILOT_PROFILE"]
-        profile = select_profile(os.environ["ACCESSDIFF_PROFILE_TOML"], name)
+        name = os.environ["SNOWFLAKE_PILOT_PROFILE"]
+        profile = select_profile(os.environ["SNOWFLAKE_REFERENCE_PROFILE_TOML"], name)
         run_id = os.environ["GITHUB_RUN_ID"]
         attempt = os.environ["GITHUB_RUN_ATTEMPT"]
         if not re.fullmatch(r"[0-9]+:[0-9]+", f"{run_id}:{attempt}"):
@@ -96,7 +101,7 @@ def main() -> int:
             connect_timeout=15,
             retry_timeout=30,
             session_parameters={
-                "QUERY_TAG": f"ACD3:{run_id}:{attempt}:{name}",
+                "QUERY_TAG": f"snowflake-identity-pilot:{run_id}:{attempt}:{name}",
                 "STATEMENT_TIMEOUT_IN_SECONDS": 45,
             },
         ) as connection:

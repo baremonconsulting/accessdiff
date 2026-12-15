@@ -5,8 +5,8 @@ from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from accessdiff.cli import main
-from accessdiff.profiles import count_profiles
+from baremon_access_regression.cli import main
+from baremon_access_regression.profiles import count_profiles
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/profiles.toml"
 

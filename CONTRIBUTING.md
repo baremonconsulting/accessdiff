@@ -1,6 +1,6 @@
-# Contributing to AccessDiff
+# Contributing to Baremon Access Regression
 
-Use [GitHub Issues](https://github.com/baremonconsulting/accessdiff/issues) to report bugs or discuss an idea.
+Use [GitHub Issues](https://github.com/baremonconsulting/baremon-access-regression/issues) to report bugs or discuss an idea.
 For security reports, use the [private reporting instructions](SECURITY.md).
 
 ## Develop locally
@@ -19,7 +19,7 @@ python -m ruff check
 python -m mypy
 python -m coverage run -m unittest discover -s tests -v
 python -m coverage report
-accessdiff check-profiles examples/profiles.toml
+baremon-access-regression check-profiles examples/profiles.toml
 dist_dir="$(mktemp -d)"
 python -m build --no-isolation --outdir "$dist_dir"
 python tests/check_public_artifacts.py "$dist_dir"

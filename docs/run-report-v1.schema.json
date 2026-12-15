@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "AccessDiff run report v1",
+  "title": "Baremon Access Regression run report v1",
   "type": "object",
   "additionalProperties": false,
   "required": [

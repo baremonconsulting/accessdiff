@@ -1,4 +1,4 @@
-"""Verify one ACD-4 fixture phase in an approved read-only Snowflake session."""
+"""Verify one reference fixture phase in an approved read-only Snowflake session."""
 
 import json
 import logging
@@ -12,21 +12,25 @@ from pathlib import Path
 
 import yaml
 
-from accessdiff.profiles import ACCOUNT, Profile, validate_profiles
-from accessdiff.session import CONTEXT_SQL as CONTEXT_SQL
-from accessdiff.session import ContextError, github_id_token, verify_context
+from baremon_access_regression.profiles import ACCOUNT, Profile, validate_profiles
+from baremon_access_regression.session import CONTEXT_SQL as CONTEXT_SQL
+from baremon_access_regression.session import (
+    ContextError,
+    github_id_token,
+    verify_context,
+)
 
 FIXTURE = Path(__file__).resolve().parent
 SCOPE = {
-    "role": "ACCESSDIFF_ACD4_READER",
-    "warehouse": "ACCESSDIFF_ACD4_WH",
-    "database": "ACCESSDIFF_ACD4",
+    "role": "BAREMON_ACCESS_REFERENCE_READER",
+    "warehouse": "BAREMON_ACCESS_REFERENCE_WH",
+    "database": "BAREMON_ACCESS_REFERENCE",
     "schema": "REFERENCE",
 }
 IDENTITIES = {
-    "a_service": ("ACCESSDIFF_ACD4_A_SERVICE", "SERVICE"),
-    "a_agent": ("ACCESSDIFF_ACD4_A_AGENT", "SERVICE_AGENT"),
-    "b_service": ("ACCESSDIFF_ACD4_B_SERVICE", "SERVICE"),
+    "a_service": ("BAREMON_ACCESS_REFERENCE_A_SERVICE", "SERVICE"),
+    "a_agent": ("BAREMON_ACCESS_REFERENCE_A_AGENT", "SERVICE_AGENT"),
+    "b_service": ("BAREMON_ACCESS_REFERENCE_B_SERVICE", "SERVICE"),
 }
 PHASES = {"baseline", "regression", "restored"}
 
@@ -62,7 +66,7 @@ def load_suite(path: Path) -> dict:
             raise ValueError("unknown or repeated fixture profile")
         if not re.fullmatch(r"[a-z0-9_]+", test_id) or test_id in test_ids:
             raise ValueError("invalid or repeated fixture test ID")
-        # This proof script has one trusted query. The general CLI can add more in ACD-5.
+        # This proof script uses one trusted query. A CLI suite can define additional queries.
         if test["query"] != "queries/visible-tickets.sql":
             raise ValueError("unexpected fixture query")
         if not ticket_ids or len(ticket_ids) != len(set(ticket_ids)):
@@ -137,8 +141,8 @@ def main() -> int:
     logging.disable(logging.CRITICAL)
     step = "fixture configuration"
     try:
-        name = os.environ["ACCESSDIFF_REFERENCE_PROFILE"]
-        phase = os.environ["ACCESSDIFF_REFERENCE_PHASE"]
+        name = os.environ["SNOWFLAKE_REFERENCE_PROFILE"]
+        phase = os.environ["SNOWFLAKE_REFERENCE_PHASE"]
         run = os.environ["GITHUB_RUN_ID"]
         attempt = os.environ["GITHUB_RUN_ATTEMPT"]
         if phase not in PHASES or not re.fullmatch(
@@ -146,7 +150,9 @@ def main() -> int:
         ):
             raise ContextError("invalid CI phase or run identifier")
         suite = load_suite(FIXTURE / "expectations-v1.yaml")
-        profile = select_profile(os.environ.pop("ACCESSDIFF_PROFILE_TOML"), name)
+        profile = select_profile(
+            os.environ.pop("SNOWFLAKE_REFERENCE_PROFILE_TOML"), name
+        )
         query = (FIXTURE / suite["tests"][name]["query"]).read_text(encoding="utf-8")
 
         step = "GitHub OIDC"
@@ -172,7 +178,7 @@ def main() -> int:
             connect_timeout=15,
             retry_timeout=30,
             session_parameters={
-                "QUERY_TAG": f"ACD4:{run}:{attempt}:{phase}:{name}",
+                "QUERY_TAG": f"snowflake-reference:{run}:{attempt}:{phase}:{name}",
                 "STATEMENT_TIMEOUT_IN_SECONDS": 45,
                 "USE_CACHED_RESULT": False,
             },

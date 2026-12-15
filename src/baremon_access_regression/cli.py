@@ -1,4 +1,4 @@
-"""Command-line entry points for AccessDiff."""
+"""Command-line entry points for Baremon Access Regression."""
 
 import argparse
 import json
@@ -10,7 +10,7 @@ from uuid import uuid4
 
 import yaml
 
-from accessdiff.compare import (
+from baremon_access_regression.compare import (
     RUN_ERRORS,
     Change,
     Comparison,
@@ -18,10 +18,16 @@ from accessdiff.compare import (
     compare_runs,
     read_report,
 )
-from accessdiff.profiles import count_profiles
-from accessdiff.report import LABEL, MAX_ATTEMPT, TOOL_REVISION, RunReport, tool_version
-from accessdiff.runner import run, validate_run
-from accessdiff.suite import SuiteError, load_suite
+from baremon_access_regression.profiles import count_profiles
+from baremon_access_regression.report import (
+    LABEL,
+    MAX_ATTEMPT,
+    TOOL_REVISION,
+    RunReport,
+    tool_version,
+)
+from baremon_access_regression.runner import run, validate_run
+from baremon_access_regression.suite import SuiteError, load_suite
 
 
 def prepare_report(
@@ -204,7 +210,7 @@ def diff_reports(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="accessdiff")
+    parser = argparse.ArgumentParser(prog="baremon-access-regression")
     parser.add_argument(
         "--version", action="version", version=f"%(prog)s {tool_version() or 'unknown'}"
     )

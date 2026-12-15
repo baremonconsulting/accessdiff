@@ -6,7 +6,7 @@ import tomllib
 from dataclasses import asdict, dataclass
 from hashlib import sha256
 
-from accessdiff.session import github_oidc_audience
+from baremon_access_regression.session import github_oidc_audience
 
 READER_TYPES = {
     "a_service": "SERVICE",
@@ -19,9 +19,17 @@ IDENTITY_ROLES = {
     "results_writer": "writer",
     "results_viewer": "viewer",
 }
+ENVIRONMENTS = {
+    "owner": "snowflake-lab-owner",
+    "a_service": "snowflake-lab-reader-a-service",
+    "a_agent": "snowflake-lab-reader-a-agent",
+    "b_service": "snowflake-lab-reader-b-service",
+    "results_writer": "snowflake-lab-results-writer",
+    "results_viewer": "snowflake-lab-results-viewer",
+}
 ISSUER = "https://token.actions.githubusercontent.com"
 FOREIGN_TABLE = "FOREIGN_CONTROL"
-FOREIGN_VALUE = "accessdiff-foreign-object"
+FOREIGN_VALUE = "snowflake-lab-foreign-control"
 OBJECT_TYPES = {"fixture", "results"}
 
 
@@ -86,8 +94,8 @@ class Config:
         )
         prefix = values["namespace"]
         require(
-            match(r"ACCESSDIFF_LAB_[A-Z][A-Z0-9_]{0,30}", prefix),
-            "Use a fresh namespace beginning with ACCESSDIFF_LAB_",
+            match(r"BAREMON_ACCESS_LAB_[A-Z][A-Z0-9_]{0,30}", prefix),
+            "Use a fresh namespace beginning with BAREMON_ACCESS_LAB_",
         )
         schemas = list(values["schemas"].values())
         require(
@@ -144,15 +152,15 @@ class Config:
         owner, repository = self.repository.split("/")
         return (
             f"repo:{owner}@{self.owner_id}/{repository}@{self.repository_id}:"
-            f"environment:accessdiff-lab-{identity}"
+            f"environment:{ENVIRONMENTS[identity]}"
         )
 
     def schema_marker(self, area):
-        return f"AccessDiff synthetic lab {area} {self.fingerprint}"
+        return f"Baremon Access Regression synthetic lab {area} {self.fingerprint}"
 
     @property
     def foreign_marker(self):
-        return f"AccessDiff foreign control {self.fingerprint}"
+        return f"Baremon Access Regression foreign control {self.fingerprint}"
 
 
 def bootstrap_sql(config):
