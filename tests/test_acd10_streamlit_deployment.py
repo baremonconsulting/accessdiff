@@ -1,4 +1,4 @@
-"""Verify first deployment and read-only recovery with synthetic Snowflake replies."""
+"""Verify Streamlit deployment, in-place update and read-only checks."""
 
 import hashlib
 import io
@@ -15,6 +15,7 @@ from baremon_access_regression import session
 
 
 ROOT = Path(__file__).resolve().parents[1]
+REVISION = "a" * 40
 PROFILE = {
     "account": "EXAMPLE_ORG-EXAMPLE_ACCOUNT",
     "user": "EXAMPLE_CI_DEPLOYER",
@@ -31,7 +32,16 @@ APP_URL = (
 
 
 class FirstDeploymentTest(unittest.TestCase):
-    def run_workflow(self, operation, *, occupied=False, wrong_role=False):
+    def run_workflow(
+        self,
+        operation,
+        *,
+        occupied=False,
+        wrong_role=False,
+        revision=REVISION,
+        wrong_owner=False,
+        change_grants=False,
+    ):
         helper = runpy.run_path(str(ROOT / ".github/scripts/deploy_acd10_streamlit.py"))
         start = helper["main"]
         private_profile = json.dumps(PROFILE, sort_keys=True, separators=(",", ":"))
@@ -43,7 +53,7 @@ class FirstDeploymentTest(unittest.TestCase):
 
         def fake_command(args, source, environment=None):
             if args[:2] == ["git", "rev-parse"]:
-                return helper["SOURCE_REVISION"]
+                return REVISION
             if args[:2] == ["git", "status"]:
                 return ""
             if args[1:] == ["--version"]:
@@ -54,7 +64,8 @@ class FirstDeploymentTest(unittest.TestCase):
             self.assertIn("NONE", args)
             command = args[3]
             if args[1:3] == ["streamlit", "deploy"]:
-                self.assertNotIn("--replace", args)
+                self.assertEqual("--replace" in args, operation == "update")
+                self.assertNotIn("--prune", args)
                 return json.dumps({"message": helper["DEPLOY_MESSAGE"] + APP_URL})
             if args[1:3] == ["streamlit", "get-url"]:
                 self.assertEqual(command, APP)
@@ -98,15 +109,27 @@ class FirstDeploymentTest(unittest.TestCase):
                     ]
                 )
             if command == f"SHOW GRANTS ON STREAMLIT {APP}":
-                return json.dumps(
-                    [
-                        {
-                            "privilege": "OWNERSHIP",
-                            "granted_to": "ROLE",
-                            "grantee_name": PROFILE["role"],
-                        }
-                    ]
-                )
+                grants = [
+                    {
+                        "privilege": "OWNERSHIP",
+                        "granted_to": "ROLE",
+                        "grantee_name": "OTHER_OWNER"
+                        if wrong_owner
+                        else PROFILE["role"],
+                        "grant_option": True,
+                    },
+                    {
+                        "privilege": "USAGE",
+                        "granted_to": "ROLE",
+                        "grantee_name": "EXAMPLE_VIEWER_READER",
+                        "grant_option": False,
+                    },
+                ]
+                if change_grants and any(
+                    call[:2] == ["streamlit", "deploy"] for call in calls
+                ):
+                    grants.pop()
+                return json.dumps(grants)
             raise AssertionError(f"Unexpected command: {args!r}")
 
         start.__globals__["command"] = fake_command
@@ -115,8 +138,10 @@ class FirstDeploymentTest(unittest.TestCase):
             "GITHUB_REF": "refs/heads/main",
             "GITHUB_REPOSITORY_ID": "1490453653",
             "GITHUB_REPOSITORY_OWNER_ID": "263133107",
+            "GITHUB_SHA": REVISION,
             "ACD10_SNOWFLAKE_DEPLOY_PROFILE": private_profile,
             "ACD10_STREAMLIT_OPERATION": operation,
+            "ACD10_STREAMLIT_REVISION": revision,
             "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "fixture-request-token",
         }
         output = io.StringIO()
@@ -126,7 +151,10 @@ class FirstDeploymentTest(unittest.TestCase):
             patch.object(session, "github_id_token", return_value="fixture-oidc-token"),
             redirect_stdout(output),
         ):
-            if occupied or wrong_role:
+            rejected_update = operation == "update" and (
+                revision != REVISION or wrong_owner or change_grants
+            )
+            if occupied or wrong_role or rejected_update:
                 with self.assertRaisesRegex(
                     SystemExit, "ACD-10 deployment check failed"
                 ):
@@ -161,6 +189,43 @@ class FirstDeploymentTest(unittest.TestCase):
                     any(args[:2] == ["streamlit", "deploy"] for args in calls)
                 )
                 self.assertEqual(output, "")
+
+    def test_update_checks_the_existing_object_and_grants_around_upload(self):
+        calls, output = self.run_workflow("update")
+        self.assertEqual(
+            [call[:2] for call in calls if call[0] == "streamlit"],
+            [["streamlit", "get-url"], ["streamlit", "deploy"]],
+        )
+        self.assertEqual(
+            sum(call[2] == f"SHOW GRANTS ON STREAMLIT {APP}" for call in calls), 2
+        )
+        receipt = json.loads(output)
+        self.assertEqual(receipt["source_revision"], REVISION)
+        self.assertEqual(receipt["operation"], "update")
+
+    def test_update_rejects_an_unapproved_revision_or_unexpected_owner(self):
+        for conditions in (
+            {"revision": ""},
+            {"revision": "b" * 40},
+            {"wrong_owner": True},
+        ):
+            with self.subTest(**conditions):
+                calls, output = self.run_workflow("update", **conditions)
+                self.assertFalse(
+                    any(call[:2] == ["streamlit", "deploy"] for call in calls)
+                )
+                self.assertEqual(output, "")
+
+    def test_update_does_not_confirm_success_after_a_grant_change(self):
+        calls, output = self.run_workflow("update", change_grants=True)
+        self.assertTrue(any(call[:2] == ["streamlit", "deploy"] for call in calls))
+        self.assertEqual(output, "")
+
+    def test_manifest_uses_the_warehouse_default_python(self):
+        manifest = (ROOT / "examples/streamlit/environment.yml").read_text()
+        self.assertNotRegex(manifest, r"(?m)^\s*-\s*python(?:\s|=|$)")
+        self.assertIn("streamlit=1.52.2", manifest)
+        self.assertIn("snowflake-snowpark-python", manifest)
 
 
 if __name__ == "__main__":

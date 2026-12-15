@@ -4,13 +4,18 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: First deployment or readback of an existing deployment
+        description: First deployment, in-place update or readback
         required: true
         type: choice
         default: deploy
         options:
           - deploy
+          - update
           - verify
+      revision:
+        description: Full approved main commit SHA (required for update)
+        required: false
+        type: string
 
 permissions: {}
 
@@ -27,16 +32,10 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - name: Check out the deployment workflow revision
+      - name: Check out the deployment workflow and application source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Check out the approved Streamlit source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: a0082b90cf64e14f3100a3be8741e309bcf0daec
-          path: streamlit-source
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -50,5 +49,6 @@ jobs:
         env:
           ACD10_SNOWFLAKE_DEPLOY_PROFILE: ${{ secrets.ACD10_SNOWFLAKE_DEPLOY_PROFILE }}
           ACD10_STREAMLIT_OPERATION: ${{ inputs.operation }}
+          ACD10_STREAMLIT_REVISION: ${{ inputs.revision }}
         run: |
-          "$RUNNER_TEMP/acd10-snow/bin/python" .github/scripts/deploy_acd10_streamlit.py streamlit-source
+          "$RUNNER_TEMP/acd10-snow/bin/python" .github/scripts/deploy_acd10_streamlit.py .

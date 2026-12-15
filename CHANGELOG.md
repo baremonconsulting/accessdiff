@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use Snowflake's default Python for the warehouse Streamlit viewer and
+  support updating the existing versioned app in place from a reviewed commit.
 - Deploy the warehouse-runtime Streamlit viewer from a reviewed revision with
   a dedicated GitHub Actions OIDC identity and read back its live metadata.
 - Compare stored attempts in Streamlit using the secure `RESULTS_V2` view.
