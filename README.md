@@ -26,6 +26,9 @@ python -m baremon_access_regression --version
 baremon-access-regression check-profiles examples/profiles.toml
 ```
 
+Follow the [release quickstart](docs/quickstart.md) for a clean-checkout walkthrough,
+a live Snowflake exercise and an expectation for another table.
+
 ## Run and inspect tests
 
 - [Baremon Access Regression CLI and Python guide](docs/snowflake-testing.md) covers offline
@@ -43,11 +46,11 @@ baremon-access-regression check-profiles examples/profiles.toml
 
 ## Project status
 
-The source is at `0.1.0.dev0`. The package includes the CLI and typed Python
-modules. Install `.[snowflake]` from the checkout to run suites in Snowflake.
+The package includes the CLI and typed Python modules. Install `.[snowflake]` from the checkout to run suites in Snowflake.
 Keep the checkout for the example suites, reports and Streamlit demo. The
 [roadmap](docs/roadmap.md) tracks the first release and
-[the changelog](CHANGELOG.md) covers changes on the development branch.
+[the changelog](CHANGELOG.md) records releases. Maintainers can follow the
+[release procedure](docs/release.md) to qualify and publish distributions.
 
 Maintainer [`baremonconsulting`](https://github.com/baremonconsulting).
 See [support](SUPPORT.md), [contributing](CONTRIBUTING.md) and the

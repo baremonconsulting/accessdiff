@@ -5,7 +5,7 @@ import re
 import sys
 import tomllib
 from collections.abc import Callable, Sequence
-from contextlib import closing
+from contextlib import closing, suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -30,7 +30,12 @@ from baremon_access_regression.report import (
     query_id,
     runtime_versions,
 )
-from baremon_access_regression.session import Cursor, connect_profile, verify_context
+from baremon_access_regression.session import (
+    Connection,
+    Cursor,
+    connect_profile,
+    verify_context,
+)
 from baremon_access_regression.suite import (
     Case,
     ExpectationCase,
@@ -144,13 +149,41 @@ ERROR_MESSAGES = {
 EXIT_CODES = {"PASS": 0, "FAIL": 1, "ERROR": 2}
 
 
+class ProfileConnections:
+    """Own only the connections opened for one suite run."""
+
+    def __init__(self, connections_file: Path | None, tag_prefix: str):
+        self.connections_file = connections_file
+        self.tag_prefix = tag_prefix
+        self.connections: dict[str, Connection] = {}
+
+    def get(self, name: str, profile: Profile) -> Connection:
+        connection = self.connections.get(name)
+        if connection is None:
+            connection = connect_profile(
+                name, profile, self.connections_file, self.tag_prefix
+            )
+            self.connections[name] = connection
+        return connection
+
+    def discard(self, name: str) -> None:
+        connection = self.connections.pop(name, None)
+        if connection is not None:
+            # Preserve the case outcome if connector cleanup fails.
+            with suppress(Exception):
+                connection.close()
+
+    def close(self) -> None:
+        for name in tuple(self.connections):
+            self.discard(name)
+
+
 def confirmed_denial(
     error: Exception,
     case: SuiteCase,
     profile: Profile,
     control: Profile | None,
-    connections_file: Path | None,
-    tag_prefix: str,
+    connections: ProfileConnections,
 ) -> bool:
     errno = getattr(error, "errno", None)
     state = getattr(error, "sqlstate", None)
@@ -170,12 +203,14 @@ def confirmed_denial(
         or not compatible_control(profile, control)
     ):
         return False
-    with closing(
-        connect_profile(case.control_profile, control, connections_file, tag_prefix)
-    ) as connection:
+    try:
+        connection = connections.get(case.control_profile, control)
         with closing(connection.cursor()) as cursor:
             verify_context(cursor, control)
             return bool(cursor.execute(case.query, num_statements=1).description)
+    except (Exception, KeyboardInterrupt):
+        connections.discard(case.control_profile)
+        raise
 
 
 def evaluate_result(
@@ -186,11 +221,12 @@ def evaluate_result(
         raise ValueError("Unexpected query result metadata")
     if isinstance(case, ExpectationCase) and case.expectation == "denied":
         return "UNEXPECTED_ACCESS"
-    rows = result.fetchall()
     if isinstance(case, Case):
+        rows = result.fetchmany(len(case.contacts) + 1)
         difference = deviation(rows, case.contacts)
     else:
         assert isinstance(case.expectation, RowExpectation)
+        rows = result.fetchmany(len(case.expectation.rows) + 1)
         difference = row_deviation(description, rows, case.expectation)
     if observe is not None:
         observe(rows, server)
@@ -207,48 +243,51 @@ def run_case(
     observe: CaseObserver | None = None,
     control: Profile | None = None,
     include_runtime: bool = False,
+    connections: ProfileConnections | None = None,
 ) -> CaseResult:
     """Verify context and evaluate one case on the same cursor."""
     failure = "CONNECTION_ERROR"
     agent = None
     sfqid = None
     runtime = None
+    active = connections or ProfileConnections(connections_file, tag_prefix)
     try:
-        with closing(
-            connect_profile(case.profile, profile, connections_file, tag_prefix)
-        ) as connection:
-            failure = "CONTEXT_ERROR"
-            with closing(connection.cursor()) as cursor:
-                server = verify_context(cursor, profile)
-                agent = profile["user_type"] == "SERVICE_AGENT"
-                failure = "QUERY_ERROR"
-                if include_runtime:
-                    runtime = runtime_versions(server)
-                try:
-                    result = cursor.execute(case.query, num_statements=1)
-                except Exception as error:
-                    if include_query_ids:
-                        # The cursor may still point to the earlier context query.
-                        sfqid = query_id(getattr(error, "sfqid", None))
-                    if not confirmed_denial(
-                        error, case, profile, control, connections_file, tag_prefix
-                    ):
-                        raise
-                    difference = (
-                        None
-                        if isinstance(case, ExpectationCase)
-                        and case.expectation == "denied"
-                        else "ACCESS_DENIED"
-                    )
-                else:
-                    if include_query_ids:
-                        sfqid = query_id(getattr(result, "sfqid", None))
-                    difference = evaluate_result(case, result, server, observe)
+        connection = active.get(case.profile, profile)
+        failure = "CONTEXT_ERROR"
+        with closing(connection.cursor()) as cursor:
+            server = verify_context(cursor, profile)
+            agent = profile["user_type"] == "SERVICE_AGENT"
+            failure = "QUERY_ERROR"
+            if include_runtime:
+                runtime = runtime_versions(server)
+            try:
+                result = cursor.execute(case.query, num_statements=1)
+            except Exception as error:
+                if include_query_ids:
+                    # The cursor may still point to the earlier context query.
+                    sfqid = query_id(getattr(error, "sfqid", None))
+                if not confirmed_denial(error, case, profile, control, active):
+                    raise
+                difference = (
+                    None
+                    if isinstance(case, ExpectationCase)
+                    and case.expectation == "denied"
+                    else "ACCESS_DENIED"
+                )
+            else:
+                if include_query_ids:
+                    sfqid = query_id(getattr(result, "sfqid", None))
+                difference = evaluate_result(case, result, server, observe)
     except KeyboardInterrupt:
+        active.discard(case.profile)
         return CaseResult("ERROR", "INTERRUPTED", agent, sfqid, runtime)
     except Exception:
+        active.discard(case.profile)
         print(f"ERROR {case.id} — {ERROR_MESSAGES[failure]}", file=sys.stderr)
         return CaseResult("ERROR", failure, agent, sfqid, runtime)
+    finally:
+        if connections is None:
+            active.close()
     if difference is not None:
         print(f"FAIL {case.id} — {DEVIATION_MESSAGES[difference]}")
         return CaseResult("FAIL", difference, agent, sfqid, runtime)
@@ -279,24 +318,30 @@ def run(
         if selected is not None:
             print(f"Selected profile: {selected}")
         status = 0
-        for case in plan.cases:
-            alias = case.control_profile if isinstance(case, ExpectationCase) else None
-            result = run_case(
-                case,
-                plan.profiles[case.profile],
-                plan.connections_file,
-                plan.tag_prefix,
-                report is not None and report.include_query_ids,
-                control=plan.profiles[alias] if alias is not None else None,
-                include_runtime=report is not None and report.report_version == 2,
-            )
-            if report is not None:
-                report.results[case.id, case.profile] = result
-            if result.diagnostic == "INTERRUPTED":
-                raise KeyboardInterrupt
-            if report is not None and not report.write():
-                return 2
-            status = max(status, EXIT_CODES[result.status])
+        with closing(
+            ProfileConnections(plan.connections_file, plan.tag_prefix)
+        ) as connections:
+            for case in plan.cases:
+                alias = (
+                    case.control_profile if isinstance(case, ExpectationCase) else None
+                )
+                result = run_case(
+                    case,
+                    plan.profiles[case.profile],
+                    plan.connections_file,
+                    plan.tag_prefix,
+                    report is not None and report.include_query_ids,
+                    control=plan.profiles[alias] if alias is not None else None,
+                    include_runtime=report is not None and report.report_version == 2,
+                    connections=connections,
+                )
+                if report is not None:
+                    report.results[case.id, case.profile] = result
+                if result.diagnostic == "INTERRUPTED":
+                    raise KeyboardInterrupt
+                if report is not None and not report.write():
+                    return 2
+                status = max(status, EXIT_CODES[result.status])
         if report is not None and report.report_version == 2 and not report.finish():
             return 2
         return status

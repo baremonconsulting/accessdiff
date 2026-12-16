@@ -83,10 +83,17 @@ class SuiteCommandTests(unittest.TestCase):
         self.descriptions = {}
         self.context_overrides = {}
         self.query_errors = {}
+        self.fetch_errors = {}
         self.execution_error = None
         self.error_query_id = None
 
     def connect_profile(self, **kwargs):
+        connection = Mock()
+        connection.cursor.side_effect = lambda: self.open_cursor(**kwargs)
+        self.connection_objects.append(connection)
+        return connection
+
+    def open_cursor(self, **kwargs):
         name = next(
             name for name, user in IDENTITIES.items() if kwargs.get("user") == user
         )
@@ -106,7 +113,9 @@ class SuiteCommandTests(unittest.TestCase):
             context[index] = value
         cursor.fetchone.return_value = tuple(context)
         cursor.description = self.descriptions.get(name, ("TICKET_ID", "CONTACT_VALUE"))
-        cursor.fetchall.side_effect = lambda: self.rows[name]
+        cursor.fetchmany.side_effect = self.fetch_errors.get(
+            name, lambda size: self.rows[name][:size]
+        )
 
         def execute(query, **options):
             if query not in ("USE SECONDARY ROLES NONE", CONTEXT_SQL, self.query):
@@ -125,10 +134,7 @@ class SuiteCommandTests(unittest.TestCase):
 
         cursor.execute.side_effect = execute
         self.cursors.setdefault(name, []).append(cursor)
-        connection = Mock()
-        connection.cursor.return_value = cursor
-        self.connection_objects.append(connection)
-        return connection
+        return cursor
 
     def invoke(self, *args):
         env = {
@@ -448,14 +454,7 @@ class SuiteCommandTests(unittest.TestCase):
                 self.assertNotIn(CONTEXT_QUERY_ID, json.dumps(report))
 
     def test_the_query_id_survives_a_fetch_error(self):
-        def fail_fetch(**kwargs):
-            connection = self.connect_profile(**kwargs)
-            connection.cursor.return_value.fetchall.side_effect = RuntimeError(
-                "PRIVATE_FETCH_ERROR"
-            )
-            return connection
-
-        self.connect.side_effect = fail_fetch
+        self.fetch_errors["a_service"] = RuntimeError("PRIVATE_FETCH_ERROR")
         code, report = self.invoke_report(
             "--profile", "a_service", "--include-query-ids"
         )
@@ -590,6 +589,88 @@ class SuiteCommandTests(unittest.TestCase):
         self.assertIn("FAIL a_service_tickets", output)
         self.assertIn("FAIL a_agent_tickets", output)
         self.assertIn("PASS b_service_tickets", output)
+
+    def test_six_cases_share_two_connections_and_verify_each_context(self):
+        def repeat_cases(suite):
+            original = suite["tests"][:2]
+            suite["tests"] = [
+                {**test, "id": f"{test['id']}_{index}"}
+                for index in range(3)
+                for test in original
+            ]
+
+        self.edit_suite(repeat_cases)
+        code, report = self.invoke_report()
+        self.assertEqual((code, report["status"]), (0, "PASS"))
+        self.assertEqual(len(report["results"]), 6)
+        self.assertEqual(self.connect.call_count, 2)
+        for connection in self.connection_objects:
+            self.assertEqual(connection.cursor.call_count, 3)
+            connection.close.assert_called_once()
+        for cursors in self.cursors.values():
+            for cursor in cursors:
+                self.assertEqual(
+                    [call.args[0] for call in cursor.execute.call_args_list],
+                    ["USE SECONDARY ROLES NONE", CONTEXT_SQL, self.query],
+                )
+                cursor.close.assert_called_once()
+
+    def test_context_is_checked_after_discarding_a_failed_connection(self):
+        def repeat_case(suite):
+            test = suite["tests"][0]
+            suite["tests"] = [{**test, "id": f"case_{n}"} for n in range(3)]
+
+        def connect(**kwargs):
+            attempt = len(self.connection_objects)
+            self.execution_error = "a_service" if attempt == 0 else None
+            self.context_overrides["a_service"] = (
+                {2: "PRIVATE_RECONNECTED_ROLE"} if attempt == 1 else {}
+            )
+            return self.connect_profile(**kwargs)
+
+        self.edit_suite(repeat_case)
+        self.connect.side_effect = connect
+        code, report = self.invoke_report()
+        self.assertEqual(code, 2)
+        self.assertEqual(
+            [case["diagnostic"] for case in report["results"]],
+            ["QUERY_ERROR", "CONTEXT_ERROR", None],
+        )
+        self.assertEqual(self.connect.call_count, 3)
+        self.assertEqual(self.cursors["a_service"][1].execute.call_count, 2)
+        self.assertNotIn("PRIVATE_RECONNECTED_ROLE", json.dumps(report))
+        self.assertNotIn("PRIVATE_SQL_OR_SECRET_MARKER", json.dumps(report))
+        for connection in self.connection_objects:
+            connection.close.assert_called_once()
+
+    def test_extra_rows_are_detected_with_one_bounded_fetch(self):
+        self.rows["a_service"] += [("EXTRA", "PRIVATE_CONTACT")] * 100
+        code, report = self.invoke_report("--profile", "a_service", name="legacy")
+        self.assertEqual(code, 1)
+        self.assertEqual(report["results"][0]["diagnostic"], "ROW_COUNT_MISMATCH")
+        cursor = self.cursors["a_service"][-1]
+        cursor.fetchmany.assert_called_once_with(len(RESULTS["a_service"]) + 1)
+        cursor.fetchall.assert_not_called()
+        self.assertNotIn("PRIVATE_CONTACT", json.dumps(report))
+
+        self.general_suite(
+            self.named_test(
+                "a_service",
+                {
+                    "kind": "rows",
+                    "columns": {"TICKET_ID": "string", "CONTACT_VALUE": "string"},
+                    "key": ["TICKET_ID"],
+                    "rows": [],
+                },
+            )
+        )
+        code, report = self.invoke_report("--profile", "a_service", name="named")
+        self.assertEqual(code, 1)
+        self.assertEqual(report["results"][0]["diagnostic"], "ROW_COUNT_MISMATCH")
+        cursor = self.cursors["a_service"][-1]
+        cursor.fetchmany.assert_called_once_with(1)
+        cursor.fetchall.assert_not_called()
+        self.assertNotIn("PRIVATE_CONTACT", json.dumps(report))
 
     def test_exact_row_set_is_order_independent_and_duplicates_fail(self):
         self.rows["a_service"].reverse()
@@ -920,7 +1001,7 @@ class SuiteCommandTests(unittest.TestCase):
             [(case["status"], case["diagnostic"]) for case in report["results"]],
             [("PASS", None), ("FAIL", "ACCESS_DENIED"), ("FAIL", "UNEXPECTED_ACCESS")],
         )
-        self.cursors["b_service"][0].fetchall.assert_not_called()
+        self.cursors["b_service"][0].fetchmany.assert_not_called()
 
     def test_confirmed_denial_also_fails_a_legacy_row_expectation(self):
         self.query_error("a_service", 3001, "42501")
@@ -950,7 +1031,7 @@ class SuiteCommandTests(unittest.TestCase):
                 ],
                 ["USE SECONDARY ROLES NONE", CONTEXT_SQL, self.query],
             )
-        self.cursors["a_service"][0].fetchall.assert_not_called()
+        self.cursors["a_service"][0].fetchmany.assert_not_called()
 
         self.context_overrides["a_service"] = {1: "WRONG_CONTROL_USER"}
         code, report = self.invoke_report(name="unverified-control")

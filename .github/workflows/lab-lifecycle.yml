@@ -20,6 +20,11 @@ on:
           - restore
           - cleanup
           - cleanup-prepared
+      retain_for_viewer:
+        description: Keep a verified exercise available for Streamlit review
+        required: false
+        default: false
+        type: boolean
       recovery_run_id:
         description: Original run ID for restore or cleanup
         required: false
@@ -58,6 +63,7 @@ jobs:
       - name: Require main, the approved SHA and a fresh attempt
         env:
           LAB_OPERATION: ${{ inputs.operation }}
+          LAB_RETAIN_FOR_VIEWER: ${{ inputs.retain_for_viewer }}
         run: |
           case "$LAB_OPERATION" in
             exercise) test -z "$LAB_RECOVERY_RUN"; test -z "$LAB_RECOVERY_REVISION" ;;
@@ -65,6 +71,9 @@ jobs:
             cleanup-prepared) test -n "$LAB_RECOVERY_RUN"; test -n "$LAB_RECOVERY_REVISION" ;;
             *) exit 1 ;;
           esac
+          if [[ "$LAB_RETAIN_FOR_VIEWER" == "true" ]]; then
+            test "$LAB_OPERATION" = exercise
+          fi
           python -m examples.lab verify
 
   prepare:
@@ -202,6 +211,7 @@ jobs:
   cleanup:
     name: Delete run-owned objects after archiving readback
     needs: readback
+    if: inputs.retain_for_viewer == false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: snowflake-lab-owner
