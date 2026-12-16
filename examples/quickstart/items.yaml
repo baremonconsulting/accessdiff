@@ -1,0 +1,20 @@
+schema_version: 2
+revisions:
+  data: synthetic-items-v1
+  expectations: items-v1
+  baseline_policy: items-reader-v1
+tests:
+  - id: service_items
+    profile: service
+    query: items.sql
+    expect:
+      kind: rows
+      columns:
+        ITEM_ID: integer
+        LABEL: string
+      key: [ITEM_ID]
+      rows:
+        - ITEM_ID: 1
+          LABEL: synthetic-item
+        - ITEM_ID: 2
+          LABEL: null

@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
 
+- Provide a clean-checkout quickstart and verified release artifacts for
+  Python 3.12 and 3.13.
+- Bound row reads to the expected count plus one, and verify every case
+  on a cursor from its own profile's connection.
+- Retain a verified synthetic exercise for a Streamlit review before scoped cleanup.
 - Use Snowflake's default Python for the warehouse Streamlit viewer and
   support updating the existing versioned app in place from a reviewed commit.
 - Deploy the warehouse-runtime Streamlit viewer from a reviewed revision with

@@ -4,7 +4,8 @@ The [Snowflake access regression lab](../../.github/workflows/lab-lifecycle.yml)
 workflow creates a synthetic fixture and a versioned result store in two dedicated
 schemas. It verifies both policies, collects results under three separate
 identities, writes and reads back the reports, and removes the objects made
-for that run.
+for that run. An exercise can retain the verified result store temporarily for
+the [release quickstart's Streamlit review](../../docs/quickstart.md#review-in-streamlit-and-clean-up).
 
 ## One-time setup
 
@@ -134,7 +135,7 @@ dispatch `operation=restore` with the original run ID and the same approved
 revision and configuration. Restoration checks ownership and recognizes only
 the versioned policy pairs from this example.
 
-If cleanup was interrupted after verified readback was archived, dispatch
+If cleanup was deferred for viewer review or interrupted after verified readback, dispatch
 `operation=cleanup` with the original run ID and the same revision and
 configuration. Recovery cleanup reads the original `lab-readback-1` artifact,
 retained for 14 days. It checks provenance and ownership before resuming the

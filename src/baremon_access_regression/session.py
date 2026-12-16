@@ -30,6 +30,8 @@ class Cursor(Protocol):
 
     def fetchone(self) -> Sequence[object] | None: ...
 
+    def fetchmany(self, size: int) -> Sequence[Sequence[object]]: ...
+
     def fetchall(self) -> Sequence[Sequence[object]]: ...
 
     def close(self) -> object: ...
@@ -172,5 +174,6 @@ def connect_profile(
         request_timeout=40,
         query_timeout=50,
         retry_timeout=30,
+        chunk_download_read_timeout=30,
         session_parameters=session,
     )

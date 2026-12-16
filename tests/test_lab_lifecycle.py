@@ -222,7 +222,7 @@ class LabLifecycleTests(unittest.TestCase):
         cursor.description = [("TICKET_ID",), ("CONTACT_VALUE",)]
         cursor.execute.return_value = cursor
         cursor.fetchone.return_value = context
-        cursor.fetchall.return_value = rows
+        cursor.fetchmany.side_effect = lambda size: rows[:size]
         connection = Mock()
         connection.cursor.return_value = cursor
         return connection, cursor

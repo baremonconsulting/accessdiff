@@ -111,6 +111,15 @@ accept positional ticket IDs and contact values. Both suite formats use
 [V2 run reports](run-report-v2.md) with `--report-version 2` to record attempt
 times and runtime versions.
 
+For each row expectation, the verifier requests at most the expected number
+of rows plus one from the cursor. An extra row produces a count mismatch.
+Budget separately for connector batch downloads and buffering. Connection,
+query and result-chunk requests each use explicit time limits.
+
+A CLI invocation reuses connections by profile. It disables secondary roles
+and verifies the context on every test cursor. A failed connection or cursor
+is discarded so a later test opens and verifies a fresh session.
+
 ## Interpret results
 
 | Exit status | Outcome |
