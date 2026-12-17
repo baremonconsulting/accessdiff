@@ -49,9 +49,15 @@ owner role, and the person reviewing the app uses a role with app access.
    Python 3.12 and Snowflake Connector for Python 5.3.0. Use Snowflake CLI
    3.34.0 for the [warehouse-runtime viewer](../examples/streamlit/README.md#stored-runs-in-snowflake).
 2. On the prepared GitHub repository, run **Snowflake access regression lab**
-   with `operation=exercise`, the full approved SHA at the tip of `main`, and
-   the digest from `python -m examples.lab fingerprint`. Select
-   `retain_for_viewer=true` to keep that run's results through app review.
+   with `operation=exercise`, `expected_revision` set to the full approved SHA
+   at the tip of `main`, and `config_sha256` set to the digest from:
+
+   ```bash
+   python -m examples.lab fingerprint "$HOME/.config/baremon-access-regression/lab.toml"
+   ```
+
+   Use the path to your reviewed lab configuration if you saved it elsewhere.
+   Select `retain_for_viewer=true` to keep that run's results through app review.
 3. Save the run ID, source SHA, phase observations and readback receipt.
    The baseline and both restored phases pass for all three profiles.
    `row-loss` produces `ROW_COUNT_MISMATCH` for both Team A profiles.
