@@ -1,0 +1,25 @@
+name: Set up Baremon Access Regression
+description: Install the pinned Baremon Access Regression CLI on a Linux x64 runner
+inputs:
+  snowflake:
+    description: Install the Snowflake connector for a protected live job
+    default: "false"
+outputs:
+  cli-path:
+    description: Absolute path to the installed baremon-access-regression executable
+    value: ${{ steps.install.outputs.cli-path }}
+  tool-revision:
+    description: Source commit of the installed distribution
+    value: ${{ steps.install.outputs.tool-revision }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.12"
+    - name: Install the pinned distribution
+      id: install
+      shell: bash
+      env:
+        BAREMON_INSTALL_SNOWFLAKE: ${{ inputs.snowflake }}
+      run: bash "$GITHUB_ACTION_PATH/.github/scripts/setup-release.sh"

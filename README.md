@@ -43,6 +43,8 @@ a live Snowflake exercise and an expectation for another table.
   readback in Snowflake.
 - [Trusted Snowflake runs](docs/trusted-snowflake-ci.md) explains the upstream
   live CI setup. Public pull-request checks run offline.
+- [GitHub Action setup](docs/github-action.md) shows how to reuse the released
+  CLI in another repository's public and protected workflows.
 
 ## Project status
 
