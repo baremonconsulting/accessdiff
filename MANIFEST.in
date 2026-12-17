@@ -2,6 +2,7 @@ include CHANGELOG.md CODE_OF_CONDUCT.md CONTRIBUTING.md SECURITY.md SUPPORT.md
 include snowflake.yml snowflake_app.py
 include .github/workflows/*.yml .github/actions/lab-setup/action.yml
 include .github/scripts/deploy_acd10_streamlit.py
+include action.yml .github/scripts/setup-release.sh
 include .streamlit/config.toml
 include docs/*.md docs/run-report-v1.schema.json docs/run-report-v2.schema.json
 include examples/profiles.toml
