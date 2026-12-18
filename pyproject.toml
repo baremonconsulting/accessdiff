@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-dependencies = ["PyYAML==6.0.4"]
+dependencies = ["PyYAML==6.0.5"]
 
 [project.urls]
 Homepage = "https://github.com/baremonconsulting/baremon-access-regression"
