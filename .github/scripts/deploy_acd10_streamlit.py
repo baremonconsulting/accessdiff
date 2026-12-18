@@ -8,7 +8,6 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-
 PROFILE_DIGEST = "03c1c7f1f5bf9b8d376fc90b5f3d074f54b38bc9d88a14e60d504c83e8974047"
 CLI_VERSION = "3.34.0"
 APP_NAME = "BAREMON_ACCESS_VIEWER"

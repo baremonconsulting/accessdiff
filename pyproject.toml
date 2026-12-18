@@ -35,14 +35,29 @@ baremon_access_regression = ["py.typed"]
 target-version = "py312"
 include = ["*.py", "*.pyi"]
 
+[tool.ruff.per-file-target-version]
+"examples/streamlit/*.py" = "py311"
+"snowflake_app.py" = "py311"
+
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F"]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP", "SIM", "RUF", "D2", "D3", "D4", "ANN", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["ANN", "S"]
+"examples/**" = ["ANN", "S"]
+".github/**" = ["ANN", "S"]
+"snowflake_app.py" = ["ANN", "S"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "pep257"
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
 
 [tool.mypy]
 python_version = "3.12"
 files = ["src/baremon_access_regression"]
-check_untyped_defs = true
-warn_unused_ignores = true
+strict = true
 
 [[tool.mypy.overrides]]
 # The connector is optional and is absent from public CI.

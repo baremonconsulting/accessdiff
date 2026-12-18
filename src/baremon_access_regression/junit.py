@@ -51,7 +51,8 @@ def _render(report: ComparisonReport) -> ET.ElementTree:
             name=test_id,
         )
         if outcome.status in ("FAIL", "ERROR"):
-            assert outcome.diagnostic is not None
+            # Validated FAIL and ERROR outcomes always carry a diagnostic.
+            assert outcome.diagnostic is not None  # noqa: S101
             tag = "failure" if outcome.status == "FAIL" else "error"
             ET.SubElement(
                 case, tag, type=outcome.diagnostic, message=outcome.diagnostic

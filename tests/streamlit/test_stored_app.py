@@ -7,11 +7,11 @@ import unittest
 from pathlib import Path
 from types import ModuleType
 
+from local_result_store import SQL, LocalSession, install_local_store, load_handler
 from streamlit.testing.v1 import AppTest
 
 from baremon_access_regression.compare import compare_runs, read_report
 from examples.results import report_v2
-from local_result_store import SQL, LocalSession, install_local_store, load_handler
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "snowflake_app.py"
@@ -125,7 +125,7 @@ class StoredAppTests(unittest.TestCase):
         )
         data = self.app.dataframe[0].value
         self.assertEqual(
-            list(zip(data["Profile"], data["Test"], data["Change"])),
+            list(zip(data["Profile"], data["Test"], data["Change"], strict=False)),
             [(row.profile, row.test_id, row.change.value) for row in expected.rows],
         )
         self.assertEqual(list(data["Baseline"]), ["PASS"] * 3)

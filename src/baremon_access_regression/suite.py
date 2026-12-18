@@ -1,12 +1,13 @@
 """Load the versioned suite and its expected results."""
 
 import re
-from collections.abc import Set
+from collections.abc import Hashable, Set
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 
 import yaml
+from yaml.nodes import MappingNode
 
 from baremon_access_regression.evaluation import (
     COLUMN_TYPES,
@@ -27,9 +28,11 @@ class SuiteError(ValueError):
 
 
 class SuiteLoader(yaml.SafeLoader):
-    def construct_mapping(self, node, deep=False):
+    def construct_mapping(
+        self, node: MappingNode, deep: bool = False
+    ) -> dict[Hashable, object]:
         self.flatten_mapping(node)
-        mapping = {}
+        mapping: dict[Hashable, object] = {}
         for key_node, value_node in node.value:
             key = self.construct_object(key_node, deep=deep)
             if not isinstance(key, str) or key in mapping:
@@ -114,19 +117,10 @@ def load_v1_contacts(expected: object) -> dict[str, str]:
         isinstance(value, str) and value for value in contacts.values()
     ):
         raise SuiteError("each expected ticket needs an exact contact value")
-    return contacts
+    return cast(dict[str, str], contacts)
 
 
-def load_expectation(expected: object) -> RowExpectation | Literal["denied"]:
-    if not isinstance(expected, dict):
-        raise SuiteError("each test needs a row or denial expectation")
-    if expected == {"kind": "denied"}:
-        return "denied"
-    if expected.get("kind") != "rows" or not exact_mapping(
-        expected, {"kind", "columns", "key", "rows"}
-    ):
-        raise SuiteError("a row expectation needs columns, a key and rows")
-    columns, key, rows = expected["columns"], expected["key"], expected["rows"]
+def _load_row_columns(columns: object) -> dict[str, str]:
     if (
         not isinstance(columns, dict)
         or not columns
@@ -139,8 +133,12 @@ def load_expectation(expected: object) -> RowExpectation | Literal["denied"]:
         )
     ):
         raise SuiteError("expected columns need unique names and supported types")
-    if not unique_strings(key) or not key or not set(key) <= columns.keys():
-        raise SuiteError("the row key needs one or more distinct expected columns")
+    return cast(dict[str, str], columns)
+
+
+def _index_expected_rows(
+    columns: dict[str, str], key: list[str], rows: object
+) -> dict[Row, Row]:
     if not isinstance(rows, list):
         raise SuiteError("expected rows must be a list")
     names = tuple(columns)
@@ -160,13 +158,32 @@ def load_expectation(expected: object) -> RowExpectation | Literal["denied"]:
         if identity in indexed:
             raise SuiteError("expected row keys must be unique")
         indexed[identity] = values
-    return RowExpectation(columns, tuple(key), indexed)
+    return indexed
+
+
+def load_expectation(expected: object) -> RowExpectation | Literal["denied"]:
+    if not isinstance(expected, dict):
+        raise SuiteError("each test needs a row or denial expectation")
+    if expected == {"kind": "denied"}:
+        return "denied"
+    if expected.get("kind") != "rows" or not exact_mapping(
+        expected, {"kind", "columns", "key", "rows"}
+    ):
+        raise SuiteError("a row expectation needs columns, a key and rows")
+    columns, key, rows = expected["columns"], expected["key"], expected["rows"]
+    columns = _load_row_columns(columns)
+    if not unique_strings(key) or not key or not set(key) <= columns.keys():
+        raise SuiteError("the row key needs one or more distinct expected columns")
+    validated_key = cast(list[str], key)
+    indexed = _index_expected_rows(columns, validated_key, rows)
+    return RowExpectation(columns, tuple(validated_key), indexed)
 
 
 def load_suite(path: Path) -> Suite:
     """Load a versioned suite and validate its SQL and expectations."""
     path = path.resolve()
-    document = yaml.load(path.read_text(encoding="utf-8-sig"), Loader=SuiteLoader)
+    # SuiteLoader extends SafeLoader with duplicate-key validation.
+    document = yaml.load(path.read_text(encoding="utf-8-sig"), Loader=SuiteLoader)  # noqa: S506
     required = {"schema_version", "revisions", "tests"}
     if (
         not isinstance(document, dict)

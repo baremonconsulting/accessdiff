@@ -12,12 +12,13 @@ from tempfile import TemporaryDirectory, mkdtemp
 from types import ModuleType
 from unittest.mock import Mock, call, patch
 
+from local_result_store import SQL, LocalSession, install_local_store, load_handler
+
 from baremon_access_regression.cli import main
 from baremon_access_regression.report import CaseResult, RunReport
 from baremon_access_regression.session import CONTEXT_SQL
 from baremon_access_regression.suite import load_suite
 from examples.results import report_v2
-from local_result_store import SQL, LocalSession, install_local_store, load_handler
 
 FLAGS = {"ordinary": False, "agent": True}
 REVISION = "a" * 40

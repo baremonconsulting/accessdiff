@@ -91,6 +91,7 @@ def show_detail(
         (baseline, candidate),
         (row.baseline, row.candidate),
         st.columns(2),
+        strict=False,
     ):
         with column:
             st.markdown(f"**{label} · {outcome_status(outcome)}**")
@@ -173,27 +174,25 @@ def main() -> None:
         st.stop()
 
     baseline_column, candidate_column = st.columns(2)
-    with baseline_column:
-        with st.container(border=True, key="baseline-panel"):
-            left = st.selectbox(
-                "Baseline run",
-                EXAMPLES,
-                format_func=EXAMPLES.__getitem__,
-                key="baseline",
-            )
-            baseline = reports[left]
-            show_attempt(baseline)
-    with candidate_column:
-        with st.container(border=True, key="candidate-panel"):
-            right = st.selectbox(
-                "Candidate run",
-                EXAMPLES,
-                index=1,
-                format_func=EXAMPLES.__getitem__,
-                key="candidate",
-            )
-            candidate = reports[right]
-            show_attempt(candidate)
+    with baseline_column, st.container(border=True, key="baseline-panel"):
+        left = st.selectbox(
+            "Baseline run",
+            EXAMPLES,
+            format_func=EXAMPLES.__getitem__,
+            key="baseline",
+        )
+        baseline = reports[left]
+        show_attempt(baseline)
+    with candidate_column, st.container(border=True, key="candidate-panel"):
+        right = st.selectbox(
+            "Candidate run",
+            EXAMPLES,
+            index=1,
+            format_func=EXAMPLES.__getitem__,
+            key="candidate",
+        )
+        candidate = reports[right]
+        show_attempt(candidate)
     show_comparison(baseline, candidate)
 
 
