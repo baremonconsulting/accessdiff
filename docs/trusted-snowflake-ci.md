@@ -1,5 +1,9 @@
 # Trusted Snowflake runs
 
+This procedure follows `main` and its reviewed development revisions.
+For the v0.1.0 release workflow, see the
+[versioned guide](https://github.com/baremonconsulting/baremon-access-regression/blob/v0.1.0/docs/trusted-snowflake-ci.md).
+
 Dispatch **Snowflake reference checks** from `main` with the full approved
 commit in `expected_revision`. It reads an already prepared fixture and
 persists the report. The [Snowflake access regression lab](../examples/lab/README.md)
@@ -94,12 +98,13 @@ Each profile writes a [versioned report](run-report-v1.md) and a process
 exit status. Collection, archival and assembly continue after an individual
 test failure. The reference checks and automated lab use `baremon_access_regression.report_assembly` to
 check run identity, revision, attempt, manifest and verified profile context.
-The development checkout also exposes [standalone merge and store commands](snowflake-testing.md#assemble-and-store-reports-from-separate-ci-jobs)
+The unreleased development CLI on `main` also exposes
+[standalone merge and store commands](snowflake-testing.md#assemble-and-store-reports-from-separate-ci-jobs)
 for trusted CI in other repositories. The final JSON artifact and the Actions
 summary show available tests, diagnostics and missing profile reports. A missing profile retains its planned
 tests as `NOT_RUN` and sets the assembled run to `INCOMPLETE`.
-For CI consumers that accept JUnit, the development checkout also offers an
-[offline JUnit export](snowflake-testing.md#export-junit-xml-for-ci) of the
+For CI consumers that accept JUnit, the unreleased development CLI also
+offers an [offline JUnit export](snowflake-testing.md#export-junit-xml-for-ci) of the
 assembled sanitized JSON. Archive both formats and preserve the original
 process outcome.
 

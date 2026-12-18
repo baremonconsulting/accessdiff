@@ -1,5 +1,9 @@
 # Use Baremon Access Regression in GitHub Actions
 
+**Development checkout (unreleased).** The setup Action is available in
+reviewed revisions of `main` and was added after the v0.1.0 tag. The definition
+is separate from the version of the CLI it installs.
+
 Use the setup action from the consumer repository. It installs the v0.1.0
 wheel from GitHub Releases in a job-local virtual environment, checks its
 SHA-256 and installs binary dependencies from the repository's hash-locked
@@ -10,14 +14,15 @@ which the action selects.
 Pin the action to the full commit SHA you reviewed. Replace
 `<FULL_ACTION_COMMIT_SHA>` in the examples with that SHA. The action returns
 the executable as `cli-path` and the installed build's source SHA as
-`tool-revision`. The `snowflake` input defaults to `false`.
+`tool-revision`. The `snowflake` input defaults to `false`. The installed
+CLI uses the v0.1.0 command set.
 
 ## Public checks
 
 In the consumer repository, commit a suite, its queries and a profile file
 with placeholder identities. For example, copy `items.yaml` and `items.sql`
 from [the v0.1.0 quickstart](https://github.com/baremonconsulting/baremon-access-regression/tree/v0.1.0/examples/quickstart)
-to `checks/` and copy [`examples/profiles.toml`](../examples/profiles.toml)
+to `checks/` and copy [`examples/profiles.toml` from v0.1.0](https://github.com/baremonconsulting/baremon-access-regression/blob/v0.1.0/examples/profiles.toml)
 to `checks/profiles.example.toml`. The `validate` command checks this setup
 locally. Use `diff` for comparisons of sanitized report fixtures.
 

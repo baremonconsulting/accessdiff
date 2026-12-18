@@ -1,8 +1,10 @@
 # Reproduce Baremon Access Regression
 
 Use a clean checkout of the revision under test. Record the full commit SHA,
-Python version and package version in the reproduction notes. After release,
-the `v0.1.0` tag and checksums identify the public source and distributions.
+Python version and package version in the reproduction notes. The published
+`v0.1.0` tag and checksums identify the released source and distributions.
+The offline example below defaults to that release. A development candidate
+must use its separately approved revision and recorded version.
 
 ## Compare synthetic reports offline
 

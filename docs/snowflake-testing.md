@@ -1,5 +1,9 @@
 # Test a Snowflake access suite
 
+This guide follows the development checkout on `main`. For the released
+v0.1.0 CLI, use the [v0.1.0 guide](https://github.com/baremonconsulting/baremon-access-regression/blob/v0.1.0/docs/snowflake-testing.md).
+Install from the checkout that corresponds to your intended version.
+
 Use the isolated [manual reference fixture](../examples/reference/README.md)
 for this example. Install from the repository root. Add the `snowflake`
 extra to run tests in Snowflake.
@@ -137,8 +141,9 @@ in restricted storage.
 
 ## Assemble and store reports from separate CI jobs
 
-The development checkout provides standalone `merge` and `store` commands.
-Install the package from the reviewed revision used by the trusted CI. The
+**Development checkout (unreleased).** The `merge` and `store` CLI commands
+are available on `main`. The released v0.1.0 CLI does not have these subcommands.
+Install the development package from the reviewed revision used by the trusted CI. The
 YAML suite and explicitly declared profile types form the expected test
 manifest. Obtain these inputs, the run ID, attempt and revision labels from
 trusted CI configuration. Keep them independent of downloaded profile
@@ -247,8 +252,10 @@ python -m unittest discover -s tests -p test_report_commands.py -v
 
 ## Export JUnit XML for CI
 
-The development checkout can convert a validated, sanitized V1 or V2 JSON
-report offline. The original JSON remains available as the full run summary.
+**Development checkout (unreleased).** The `junit` CLI command on `main`
+converts a validated, sanitized V1 or V2 JSON report offline. Use the
+development installation for this export. The original JSON remains
+available as the full run summary.
 For CI jobs that collect separate profiles, convert the assembled report so
 the XML represents the entire planned attempt.
 
