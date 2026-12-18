@@ -4,11 +4,16 @@ The fixture uses four synthetic tickets, three separate Snowflake users and one
 primary reader role. The row access policy maps the connected user to a team.
 The contact masking policy uses the agent flag in that same SQL session.
 
-| Profile | Identity | Tickets and count | Contacts |
+| Profile | Provisioned user type | Tickets and count | Contacts |
 | --- | --- | --- | --- |
 | `a_service` | `SERVICE` | `A-001`, `A-002` (2) | `synthetic-a-one`, `synthetic-a-two` |
 | `a_agent` | `SERVICE_AGENT` | `A-001`, `A-002` (2) | `***MASKED***` on both |
 | `b_service` | `SERVICE` | `B-001`, `B-002` (2) | `synthetic-b-one`, `synthetic-b-two` |
+
+The table describes how the fixture identities are provisioned. The runner
+checks their actual session context and expected agent flag as described in the
+[profile guide](../../docs/snowflake-testing.md#profiles-and-session-context).
+The exact contacts and masks in the fixture expectations are synthetic.
 
 [expectations-v1.yaml](expectations-v1.yaml) is the independent baseline input.
 Each test names its profile and a versioned query and specifies the exact count,

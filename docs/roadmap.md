@@ -14,15 +14,15 @@ See [changes on the development branch](../CHANGELOG.md).
 
 - **Reproducible installation and lab.** Documented supported Python versions,
   package licensing, and setup and cleanup of an isolated synthetic lab.
-- **Expectations for your own data.** Supports named columns, typed and composite
+- **Expectations for synthetic controls.** Supports named columns, typed and composite
   keys, SQL nulls, and explicitly expected access denial. Distinguishes a
   measured access regression from an execution error.
 - **Versioned run reports.** Verified live storage and readback of sanitized V2
   reports after successful and failing test runs. The result viewer reads both
   timed attempts and historical V1 results.
 - **Shared comparison.** The CLI and Streamlit app deployed in Snowflake use
-  the same comparison rules, check comparable data, expectations and verified
-  context, and show incomplete runs separately.
+  the same comparison rules, check declared data, expectation and profile context
+  revisions and verified agent flags, and show incomplete runs separately.
 - **Release verification.** The baseline, planned regression and restored
   baseline were repeated from a clean setup. The viewer and scoped cleanup
   were verified.
@@ -37,4 +37,5 @@ external team will inform priorities.
 Testing queries actually executed by a Cortex Agent has its own acceptance
 criteria.
 
-See the [current documentation](../README.md) for functionality available today.
+See the [current documentation](../README.md) for functionality available today
+and its [scope and limitations](../README.md#scope-and-limitations).

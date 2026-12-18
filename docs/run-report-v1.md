@@ -48,11 +48,15 @@ and rejected input in both report versions.
   jobs using the same profile configuration. For comparisons, use matching
   data, expectations and known context revisions and matching verified
   context flags for the paired tests. The tool records the supplied labels
-  as assertions by the runner.
+  as assertions by the runner. Maintain them against the actual inputs because
+  matching labels alone cannot establish that live data, reviewed queries or
+  the effective access context were unchanged.
 - A present `context` confirms Snowflake's account, user, primary role,
   warehouse, database, schema and agent state matched the expected profile,
   with secondary roles disabled. `agent_activated` is the verified
-  Boolean state. A `null` context means verification did not finish.
+  Boolean state. The profile's declared `user_type` supplies the expected flag.
+  The catalog user type and the actual agent execution path are outside this
+  context verification. A `null` context means verification did not finish.
 
 ## Coverage and outcome
 

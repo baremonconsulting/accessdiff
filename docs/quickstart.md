@@ -31,6 +31,40 @@ for the agent-only regression, or with `error.json` for execution error and
 exit 2. See [the comparison guide](snowflake-testing.md#compare-two-reports)
 and the [offline Streamlit demo](../examples/streamlit/README.md).
 
+## Scope and limitations
+
+A test `PASS` covers a selected query in its verified direct SQL session and
+an exact match to the expected rows and values or an expected denial confirmed
+under the runner's documented criteria. A measured mismatch is `FAIL`, and an
+operational error is `ERROR`. A suite `PASS` requires every planned test to pass
+and no run-level error. Missing terminal results or a run-level error make the
+suite `INCOMPLETE`, even when a selected profile passes.
+
+The runner checks the account, user, primary role, warehouse, database, schema
+and agent-active flag on the test session with secondary roles disabled.
+The profile's `user_type` declares the expected `IS_AGENT_ACTIVATED` value
+(`SERVICE` false, `SERVICE_AGENT` true). Snowflake supports multiple agent-active
+execution contexts. The runner does not check the catalog user type or establish
+that a Cortex Agent executed the query.
+
+Use stable synthetic control keys and dummy values for the exact expectations
+stored in YAML. Keep actual personal, customer and other sensitive values out
+of the repository. Hold fixture data, expectations, reviewed queries and
+profile settings fixed across the policy comparison. The comparison relies on
+matching declared revision labels, planned tests and verified flags. Those
+labels require independent maintenance against the inputs.
+
+The `SELECT`/`WITH` prefix and single-statement checks are limited input
+validation. The runner provides no security sandbox. Use trusted reviewed SQL
+and dedicated least-privilege test identities in an isolated environment. The
+evidence covers the tests chosen for the lab.
+Whole-account access audits, exhaustive access-model coverage, Cortex Agent
+end-to-end evaluation and compliance assessment are outside that scope.
+
+See the [full scope and limitations](snowflake-testing.md#scope-and-limitations),
+[profile fields](snowflake-testing.md#profiles-and-session-context) and
+[synthetic-row pattern](snowflake-testing.md#synthetic-control-rows).
+
 ## Exercise an isolated Snowflake lab
 
 Use a dedicated Snowflake Enterprise Edition or higher lab with synthetic
@@ -67,11 +101,9 @@ owner role, and the person reviewing the app uses a role with app access.
    Team B passes every phase. The receipts record client and server versions
    and the reports carry the verified agent flags.
 
-The scope of a PASS is the query, expected result and verified context of the
-tested direct SQL session. Evaluations of a Cortex Agent's actual tool calls
-and simulations such as `POLICY_CONTEXT` provide different evidence. Keep
-connection details, query IDs and raw provider output in restricted storage.
-Share only synthetic examples and approved sanitized result summaries.
+Use the [scope and limitations](#scope-and-limitations) when interpreting the
+exercise. Keep connection details, query IDs and raw provider output in restricted
+storage. Share only synthetic examples and approved sanitized result summaries.
 
 ### Review in Streamlit and clean up
 

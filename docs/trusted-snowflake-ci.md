@@ -66,6 +66,9 @@ database = "BAREMON_ACCESS_RESULTS"
 schema = "REPORTING"
 ```
 
+The `user_type` field declares the expected agent flag. The runner checks
+that flag and the expected session context as described in the
+[profile guide](snowflake-testing.md#profiles-and-session-context).
 The writer calls only the import procedure. Read back results through
 `RESULTS_V1` with the separate result-viewer role.
 

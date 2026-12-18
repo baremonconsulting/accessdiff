@@ -2,10 +2,11 @@
 
 [![Public checks](https://github.com/baremonconsulting/baremon-access-regression/actions/workflows/public-checks.yml/badge.svg?branch=main)](https://github.com/baremonconsulting/baremon-access-regression/actions/workflows/public-checks.yml)
 
-Baremon Access Regression tests who can see which rows and values in Snowflake. It verifies
-each SQL session before querying and compares its result with versioned
-expectations. Separate `SERVICE` and `SERVICE_AGENT` sessions let a team check
-whether a policy change affects an ordinary service and an agent differently.
+Baremon Access Regression checks selected Snowflake data-access outcomes against
+versioned expectations. It verifies each direct SQL session before running its
+test query. Separately configured ordinary and agent-active sessions let a team
+check whether a policy change affects the rows and masked values observed by
+the tested identities.
 
 ## Install the released version
 
@@ -54,6 +55,40 @@ or 3.12 and requires no Snowflake account.
 - The [release quickstart (v0.1.0)](https://github.com/baremonconsulting/baremon-access-regression/blob/v0.1.0/docs/quickstart.md)
   covers a clean-checkout walkthrough, a live Snowflake exercise and an
   expectation for another table.
+
+## Scope and limitations
+
+These limits apply to the released v0.1.0 CLI and the development checkout.
+
+- A test `PASS` means the specified query returned the exact expected rows and
+  values, or the expected denial was confirmed under the runner's documented
+  criteria, in its verified session. A measured mismatch is `FAIL`, and an
+  operational error is `ERROR`. A suite `PASS` requires every planned test to
+  pass and no run-level error. Missing terminal results or a run-level error
+  make the suite `INCOMPLETE`, even when a selected profile passes.
+- The runner checks the account, user, primary role, warehouse, database, schema
+  and `IS_AGENT_ACTIVATED` in the same session used by the query, with secondary
+  roles disabled. Profile `user_type` declares the expected agent flag
+  (`SERVICE` means false, `SERVICE_AGENT` means true). Snowflake supports
+  multiple agent-active execution contexts. The catalog user type and actual
+  Cortex Agent tool calls are outside this verification.
+- Keep expectations limited to synthetic control rows with stable keys and
+  dummy values. Versioned expectation YAML contains exact expected values.
+  Keep real personal, customer and other sensitive values out of the repository.
+- Comparing attempts depends on accurate declared data, expectation and profile
+  context revisions, matching test coverage and matching verified agent flags.
+  Equal revision labels alone cannot establish that the underlying data,
+  queries and effective access context are unchanged.
+- The `SELECT`/`WITH` prefix check and single-statement execution constraint
+  provide limited query validation. The runner provides no security sandbox.
+  Security depends on reviewed SQL from a trusted revision and dedicated
+  least-privilege test identities in an authorized, isolated test environment.
+- Results cover the tested query, identity, context and expectation. Account-wide
+  access inventory, exhaustive grant or policy coverage, end-to-end Cortex Agent
+  validation and regulatory compliance assessment are outside the product scope.
+
+See the [detailed boundaries and synthetic-row pattern](docs/snowflake-testing.md#scope-and-limitations)
+and [Snowflake agent identity](https://docs.snowflake.com/en/user-guide/agent-identity).
 
 ## Development checkout (unreleased)
 

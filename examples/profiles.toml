@@ -1,3 +1,6 @@
+# user_type declares the expected IS_AGENT_ACTIVATED flag for the session.
+# SERVICE expects false and SERVICE_AGENT expects true. The catalog TYPE is
+# outside this runtime check. See docs/snowflake-testing.md.
 [profiles.service]
 account = "EXAMPLE_ORG-EXAMPLE_ACCOUNT"
 user = "EXAMPLE_SERVICE"

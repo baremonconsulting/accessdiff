@@ -12,12 +12,64 @@ extra to run tests in Snowflake.
 python -m pip install '.[snowflake]'
 ```
 
+## Scope and limitations
+
+The session and result boundaries below apply to the released v0.1.0 CLI and
+this development checkout.
+
+- A `PASS` is evidence that a selected query met its declared expectation in
+  the checked direct SQL session. The result is an exact row match or expected
+  denial confirmed under the runner's documented criteria. `FAIL` records a
+  measured mismatch, and `ERROR` records a connection, context, query or other
+  operational failure. A suite `PASS` requires every planned test to pass and
+  no run-level error. Missing terminal results or a run-level error make the
+  suite `INCOMPLETE`, even when a selected profile passes.
+- Every test checks the account, user, primary role, warehouse, database, schema
+  and agent-active flag with secondary roles disabled, then uses that verified
+  cursor for the query. The [profile declaration](#profiles-and-session-context)
+  supplies the expected flag. The Snowflake user catalog type and the actual
+  Cortex Agent execution path are outside this verification.
+- Use [synthetic control rows](#synthetic-control-rows) for exact expected values.
+  Version-controlled YAML is an input containing those values. Real personal,
+  customer and other sensitive values belong outside the suite and repository.
+- Compare attempts with matching declared data, expectation and profile context
+  revisions, planned tests and verified agent flags. Maintain those revision
+  labels against the underlying inputs. The comparison does not independently
+  establish equality of live data, queries or the entire effective access model.
+- Treat the `SELECT`/`WITH` prefix check and single-statement constraint as
+  limited input validation. They are not a security sandbox. Use reviewed SQL
+  from a trusted source revision and dedicated, least-privilege test identities
+  in an authorized isolated environment.
+- The resulting evidence covers the chosen identities, queries and expectations.
+  Account-wide access discovery, exhaustive privilege or policy coverage,
+  end-to-end Cortex Agent evaluation and regulatory compliance certification are
+  outside its scope.
+
+## Profiles and session context
+
 Keep `profiles.toml`, `connections.toml`, private keys and generated reports
 outside the checkout. Use independently provisioned Snowflake users with
 restricted reader roles. The [example TOML](../examples/profiles.toml) shows
 the fields. Define `a_service`, `a_agent` and `b_service` for the
 reference suite. Use the uppercase `ORGANIZATION-ACCOUNT` form and the exact
-user, role, warehouse, database, schema and user type for each session.
+expected user, role, warehouse, database and schema for each session.
+
+`user_type` declares the intended profile and determines the expected value of
+`IS_AGENT_ACTIVATED` after conversion to Boolean.
+
+| Profile `user_type` | Expected agent-active flag |
+| --- | --- |
+| `SERVICE` | `false` |
+| `SERVICE_AGENT` | `true` |
+
+The runner verifies the actual flag together with the other session fields. It
+requires the flag to match the declaration before executing the test query.
+This check does not read the user's catalog `TYPE`. Snowflake can mark an
+execution context agent-active through several supported entry points, so the
+flag alone cannot establish that catalog type or prove that a Cortex Agent
+executed the query. Establish the intended user and privileges separately when
+provisioning the lab. See [Snowflake agent identity](https://docs.snowflake.com/en/user-guide/agent-identity)
+and [IS_AGENT_ACTIVATED](https://docs.snowflake.com/en/sql-reference/functions/is_agent_activated).
 
 For local key-pair authentication, give each connection its own named section
 in `connections.toml`, with the same alias as the corresponding profile.
@@ -59,6 +111,28 @@ non-empty list of tests. Use a reviewed `SELECT` or `WITH` statement in each
 relative SQL file. Baremon Access Regression disables secondary roles, verifies the session
 context and runs the test query on the verified cursor.
 
+### Synthetic control rows
+
+Have the data owner prepare a small synthetic fixture with stable non-sensitive
+keys and intentionally chosen dummy values. Define the expected visible keys,
+column types and exact values separately for each test profile. Include a known
+control outcome for the behavior you want to detect. Keep the fixture and
+expectations under revision control.
+
+For example, the [reference fixture](../examples/reference/README.md) uses
+`A-001` with the dummy contact `synthetic-a-one` for the ordinary service and
+`***MASKED***` for the agent-active profile. A separate Team B control checks
+an unaffected part of the fixture. Losing a key, returning the wrong mask,
+returning SQL NULL, returning no rows and being denied access have distinct
+expectations or outcomes. Derive and review the intended expectations before
+executing the suite.
+
+The YAML below uses only invented item data. Versioned expectations contain
+literal values even when the generated report is sanitized. Never commit actual
+customer records, personal identifiers, production secrets or other protected
+values as test inputs or expectations. Use synthetic values that exercise the
+same policy behavior instead.
+
 ```yaml
 schema_version: 2
 revisions:
@@ -87,7 +161,9 @@ hyphens in IDs and profile aliases and start with a letter or digit. If present,
 `required_profiles` lists exactly the primary test profiles.
 
 Declare column names as Snowflake returns them, including case. The runner
-matches those names and compares exact values by key. Use a one-element
+matches those names and compares exact values by key. The result contract covers
+those declared columns and supported values received from the connector. Full
+physical SQL schema and metadata validation are outside that contract. Use a one-element
 `key` list for a simple key and a longer list for a composite key. Each
 expected key must be unique. Use `rows: []` for an empty result and
 `null` for SQL NULL. Query projection order and row order can vary.
@@ -105,8 +181,12 @@ query in a separate verified session. The `control_profile` must use the same
 account, database and schema with a distinct reader identity or primary role.
 Provide its connection alongside the test connection. Use a reader already
 authorized for the query and fully qualified object names to keep name
-resolution comparable. Missing or unsuccessful controls, SQL errors,
-timeouts and unverified contexts produce execution errors.
+resolution comparable. Arrange comparable operating conditions for both
+sessions, including the warehouse, and record their verified contexts. The
+confirmation classifies the observed denial for that test under the documented
+criteria. A general determination of the cause of an access error is outside
+that classification. Missing or unsuccessful controls, SQL errors, timeouts and
+unverified contexts produce execution errors.
 
 The [v2 reference suite](../examples/reference/expectations-v2.yaml) exercises
 the synthetic fixture. Existing [v1 suites](../examples/reference/expectations-v1.yaml)
@@ -327,11 +407,16 @@ baremon-access-regression diff examples/reports/v2/pass.json examples/reports/v2
 ```
 
 The comparison pairs results by profile and test ID. Comparability requires
-matching data, expectation, and profile context revisions and matching verified
-agent flags for each measured result. The output shows each policy revision, so
-the policy under test can change. A test absent from one manifest is a coverage
-change. A planned test with `NOT_RUN` is incomplete. Execution errors have their
-own outcome.
+matching known data, expectation and profile context revision labels, matching
+required profiles and planned tests, and matching verified agent flags for each
+measured result. The output shows each policy revision, so the policy under test
+can change. These revision labels are supplied by the suite or the caller.
+Maintain them against the actual fixture data, reviewed queries, expectations
+and profile configuration. Matching labels alone cannot prove the underlying
+inputs or effective privileges stayed the same. Record the reviewed tool
+revision and the actual applied policy separately. A test absent from one
+manifest is a coverage change. A planned test with `NOT_RUN` is incomplete.
+Execution errors have their own outcome.
 
 The JSON output contains `baseline` and `candidate` attempt summaries,
 `differences` with reasons for incompatible inputs, and `rows` with the paired
