@@ -3,9 +3,13 @@
 import json
 import os
 import platform
+import subprocess
+import sys
 from dataclasses import dataclass, replace
 from hashlib import sha256
 from importlib.metadata import version
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from baremon_access_regression.evaluation import RowExpectation
 from baremon_access_regression.report import RunReport, RunSummaryV2, valid_timestamp
@@ -22,7 +26,7 @@ from baremon_access_regression.runner import EXIT_CODES, run_case
 from baremon_access_regression.suite import ExpectationCase, load_suite
 
 from examples.lab import database
-from examples.lab.config import Config, READER_TYPES, digest, match, require
+from examples.lab.config import Config, LabError, READER_TYPES, digest, match, require
 from examples.reference.ci_run import render_summary
 from examples.reports.contract import scoped_examples
 
@@ -643,6 +647,72 @@ def stored_receipt(phase, archived, runtime, replayed_after):
     return receipt
 
 
+def replay_with_cli(phase, config, path, archived):
+    """Exercise the installed standalone writer using the already approved lab identity."""
+    expected = phase.report(path)
+    try:
+        with TemporaryDirectory(prefix="lab-writer-") as work:
+            profile_path = Path(work) / "writer.toml"
+            profile_path.write_text(
+                "[profiles.results_writer]\n"
+                + "\n".join(
+                    f"{key} = {json.dumps(value)}"
+                    for key, value in config.profile("results_writer").items()
+                ),
+                encoding="utf-8",
+            )
+            args = [
+                sys.executable,
+                "-m",
+                "baremon_access_regression",
+                "store",
+                str(SUITE),
+                "--report",
+                str(path),
+                "--sha256",
+                archived.sha256,
+                "--run-id",
+                expected.run_id,
+                "--attempt",
+                str(expected.attempt),
+                "--tool-revision",
+                phase.run.revision,
+                "--report-version",
+                "2",
+                "--policy-revision",
+                database.POLICIES[phase.phase],
+                "--context-revision",
+                f"lab-{phase.run.config_sha256}",
+                "--writer-profiles",
+                str(profile_path),
+                "--query-tag",
+                phase.run.tag(f"{phase.phase}-cli-replay"),
+            ]
+            for name, kind in READER_TYPES.items():
+                args.extend(("--profile-type", f"{name}={kind}"))
+            completed = subprocess.run(
+                args, capture_output=True, text=True, timeout=180, check=False
+            )
+            receipt = json.loads(completed.stdout, object_pairs_hook=unique_object)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        raise LabError(
+            "Standalone store replay did not return a valid receipt"
+        ) from None
+    require(
+        completed.returncode == EXIT_CODES.get(archived.report["status"], 2)
+        and receipt
+        == {
+            "run_id": expected.run_id,
+            "attempt": expected.attempt,
+            "status": archived.report["status"],
+            "report_sha256": archived.sha256,
+            "stored": True,
+        },
+        "Standalone store replay receipt does not match the archived report",
+    )
+    print(f"PASS standalone store replay SHA-256 {archived.sha256}")
+
+
 def persist(phase, config, directory, output):
     archived = checked_report(phase, directory)
     scope = config.scope("results")
@@ -655,7 +725,7 @@ def persist(phase, config, directory, output):
         if archived.missing_profile is not None:
             database.verify_result_permissions(cursor, config, writer=True)
             replayed_after = database.current_utc(cursor)
-            store_report(cursor, scope, archived.report)
+            replay_with_cli(phase, config, directory / REPORT_NAME, archived)
             store_report(cursor, scope, legacy_report(archived.report))
             store_report(cursor, scope, archived.missing_profile[0])
             store_contract_examples(cursor, config, phase.run)

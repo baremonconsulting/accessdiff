@@ -197,6 +197,8 @@ or invalid shards retain their planned `NOT_RUN` tests. The resulting
 `INCOMPLETE` report is evidence that the full suite did not produce a verdict.
 The command reserves a new report path and emits a JSON receipt with its
 SHA-256, profile states and received shard hashes. Both V1 and V2 are supported.
+Each archived report, including the merged report, must fit in 1 MiB. An
+oversized result returns code `2` without a valid receipt for `store`.
 The outcome exits are `0` for `PASS`, `1` for `FAIL`, and `2` for `ERROR`,
 `INCOMPLETE` or a command error. A successful write has a receipt even for a
 nonzero outcome. Archive the report and pass its digest from the trusted merge
@@ -221,14 +223,16 @@ baremon-access-regression store "${plan[@]}" "${profile_types[@]}" \
 
 Only run the writer step when the trusted merge job produced a valid report
 and receipt. `store` verifies the digest and full expected manifest before
-connecting. It verifies the configured writer context on the same cursor used
-for the bound, versioned import. The JSON receipt contains `stored: true` and
+connecting. It enables autocommit for the dedicated writer session and verifies
+its configured context on the same cursor used for the bound, versioned import.
+[Snowflake Connector API](https://docs.snowflake.com/en/developer-guide/python-connector/python-connector-api).
+The JSON receipt contains `stored: true` and
 the report SHA-256 after acceptance. The exit code reflects the stored outcome
 using the same `0/1/2` mapping. A storage error returns `2` without a success
 receipt. Preserve the merge and store exit codes when gating the CI result,
 and retain evidence for nonpassing attempts. If the writer loses its receipt,
-retry the same verified report and digest. The versioned importer deduplicates
-replayed submissions. Use the independently authorized viewer to read back the
+retry the same verified report and digest. The result views deduplicate
+identical replays. Use the independently authorized viewer to read back the
 stored attempt.
 
 The offline reproduction exercises both public commands using synthetic

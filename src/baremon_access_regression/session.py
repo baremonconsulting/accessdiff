@@ -148,6 +148,7 @@ def connect_profile(
     tag_prefix: str,
     *,
     paramstyle: Literal["qmark"] | None = None,
+    autocommit: bool | None = None,
 ) -> Connection:
     """Open a named or workload-identity Snowflake connection for the profile."""
     import snowflake.connector
@@ -162,6 +163,8 @@ def connect_profile(
     }
     if paramstyle is not None:
         settings["paramstyle"] = paramstyle
+    if autocommit is not None:
+        settings["autocommit"] = autocommit
     if connections_file is None:
         settings.update(
             connection_name=None,

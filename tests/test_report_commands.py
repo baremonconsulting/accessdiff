@@ -122,7 +122,7 @@ class ReportCommandsTests(unittest.TestCase):
         report.plan(self.suite, selected)
         return report
 
-    def shard(self, name, version, status="PASS", marker=True):
+    def shard(self, name, version, status="PASS", marker=True, run_error=None):
         directory = Path(mkdtemp(dir=self.root))
         report = self.planned(directory / "report.json", version, name)
         result = CaseResult(
@@ -138,13 +138,17 @@ class ReportCommandsTests(unittest.TestCase):
                 runtime=RUNTIME if version == 2 else None,
             )
         elif status == "ERROR":
-            result = CaseResult(status, "CONTEXT_ERROR")
+            diagnostic = (
+                "INTERRUPTED" if run_error == "INTERRUPTED" else "CONTEXT_ERROR"
+            )
+            result = CaseResult(status, diagnostic)
+        report.run_error = run_error
         report.results[f"{name}-items", name] = result
         if version == 2:
             report.started_at, report.finished_at = TIMES[name]
         self.assertTrue(report.write())
         if marker:
-            code = {"PASS": 0, "FAIL": 1, "ERROR": 2}[status]
+            code = 2 if run_error else {"PASS": 0, "FAIL": 1, "ERROR": 2}[status]
             (directory / "exit-code.txt").write_text(f"{code}\n", encoding="ascii")
         return directory
 
@@ -289,6 +293,7 @@ class ReportCommandsTests(unittest.TestCase):
                     },
                 )
                 self.assertEqual(self.connect.call_args.kwargs["paramstyle"], "qmark")
+                self.assertIs(self.connect.call_args.kwargs["autocommit"], True)
                 self.assertEqual(
                     self.connect.call_args.kwargs["connection_name"], "writer"
                 )
@@ -357,6 +362,48 @@ class ReportCommandsTests(unittest.TestCase):
                         0
                     ],
                     status,
+                )
+
+    def test_mixed_interruption_and_configuration_error_can_be_stored(self):
+        for version in (1, 2):
+            with self.subTest(version=version):
+                path = self.root / f"mixed-errors-v{version}.json"
+                artifacts = {
+                    "ordinary": self.shard(
+                        "ordinary", version, "ERROR", run_error="INTERRUPTED"
+                    ),
+                    "agent": self.shard(
+                        "agent", version, run_error="CONFIGURATION_ERROR"
+                    ),
+                }
+                code, output, error = self.merge(path, version, artifacts)
+                self.assertEqual((code, error), (2, ""))
+                receipt = json.loads(output)
+                self.assertEqual(
+                    receipt["profile_states"],
+                    {"ordinary": "INTERRUPTED", "agent": "CONFIGURATION_ERROR"},
+                )
+                summary = json.loads(path.read_bytes())
+                self.assertEqual(summary["status"], "INCOMPLETE")
+                self.assertEqual(summary["run_error"], "INTERRUPTED")
+                self.assertEqual(
+                    {
+                        row["profile"]: (row["status"], row["diagnostic"])
+                        for row in summary["results"]
+                    },
+                    {"ordinary": ("ERROR", "INTERRUPTED"), "agent": ("PASS", None)},
+                )
+                db, _, _ = self.local_writer()
+                code, output, error = self.store(
+                    path, version, receipt["report_sha256"]
+                )
+                self.assertEqual((code, error), (2, ""))
+                self.assertTrue(json.loads(output)["stored"])
+                self.assertEqual(
+                    db.execute("SELECT DISTINCT RUN_STATUS FROM RESULTS_V2").fetchone()[
+                        0
+                    ],
+                    "INCOMPLETE",
                 )
 
     def test_invalid_shard_keeps_planned_tests_and_never_uses_its_outcome(self):
@@ -432,6 +479,18 @@ class ReportCommandsTests(unittest.TestCase):
             code, output, error = self.store(candidate, 2)
             self.assertEqual((code, output), (2, ""))
             self.assertNotIn("synthetic-restricted-sentinel", error)
+        self.connect.assert_not_called()
+
+    def test_path_resolution_error_is_sanitized_before_connecting(self):
+        path = self.root / "merged.json"
+        with patch(
+            "baremon_access_regression.cli.load_suite",
+            side_effect=RuntimeError("synthetic-restricted-sentinel"),
+        ):
+            for result in (self.merge(path, 1, {}), self.store(path, 1, "0" * 64)):
+                code, output, error = result
+                self.assertEqual((code, output), (2, ""))
+                self.assertNotIn("synthetic-restricted-sentinel", error)
         self.connect.assert_not_called()
 
     def test_store_requires_dedicated_nonadministrative_matching_writer(self):

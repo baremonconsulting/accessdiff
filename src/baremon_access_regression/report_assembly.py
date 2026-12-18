@@ -249,10 +249,19 @@ def assemble_profiles(
             start_times.append(shard.started_at)
         if shard.finished_at is not None:
             finish_times.append(shard.finished_at)
-    combined.run_error = next(
-        (error for error in ("CONFIGURATION_ERROR", "INTERRUPTED") if error in errors),
-        None,
-    )
+    # A retained interrupted case must agree with the run-level diagnostic.
+    # The profile states still record any independent configuration errors.
+    if any(result.diagnostic == "INTERRUPTED" for result in combined.results.values()):
+        combined.run_error = "INTERRUPTED"
+    else:
+        combined.run_error = next(
+            (
+                error
+                for error in ("CONFIGURATION_ERROR", "INTERRUPTED")
+                if error in errors
+            ),
+            None,
+        )
     if combined.report_version == 2:
         combined.started_at = min(start_times, default=None)
         combined.finished_at = (

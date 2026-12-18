@@ -264,7 +264,7 @@ def add_pipeline_arguments(parser: argparse.ArgumentParser) -> None:
         action="append",
         required=True,
         metavar="PROFILE=TYPE",
-        help="expected SERVICE or SERVICE_AGENT type for each planned profile; repeat",
+        help="expected SERVICE or SERVICE_AGENT type for each planned profile (repeatable)",
     )
     parser.set_defaults(include_query_ids=False)
 
@@ -322,7 +322,7 @@ def merge_reports(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
         return EXIT_CODES.get(summary["status"], 2)
     except SuiteError as error:
         print(f"ERROR merge — {error}", file=sys.stderr)
-    except (OSError, ValueError, RecursionError, yaml.YAMLError):
+    except (OSError, RuntimeError, ValueError, yaml.YAMLError):
         print("ERROR merge — could not assemble or verify the report", file=sys.stderr)
     except KeyboardInterrupt:
         print("ERROR merge interrupted", file=sys.stderr)
@@ -368,7 +368,7 @@ def store_assembled_report(
     except SuiteError as error:
         print(f"ERROR store — {error}", file=sys.stderr)
         return 2
-    except (OSError, ValueError, RecursionError, yaml.YAMLError):
+    except (OSError, RuntimeError, ValueError, yaml.YAMLError):
         print(
             "ERROR store — could not validate the report or writer configuration",
             file=sys.stderr,
@@ -383,7 +383,9 @@ def store_assembled_report(
     phase = "writer connection"
     try:
         with closing(
-            connect_profile(name, profile, connections, tag, paramstyle="qmark")
+            connect_profile(
+                name, profile, connections, tag, paramstyle="qmark", autocommit=True
+            )
         ) as connection:
             phase = "writer session context"
             with closing(connection.cursor()) as cursor:
@@ -464,7 +466,7 @@ def main(argv: list[str] | None = None) -> int:
         action="append",
         default=[],
         metavar="PROFILE=DIRECTORY",
-        help="profile report and exit-status directory; repeat for available profiles",
+        help="profile report and exit-status directory (repeatable)",
     )
     store = commands.add_parser(
         "store", help="validate and import an assembled sanitized report"
