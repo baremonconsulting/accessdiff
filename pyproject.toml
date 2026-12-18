@@ -33,7 +33,7 @@ classifiers = [
     "Topic :: Software Development :: Testing",
     "Typing :: Typed",
 ]
-dependencies = ["PyYAML==6.0.4"]
+dependencies = ["PyYAML>=6.0.2,<=6.0.5"]
 
 [project.urls]
 Homepage = "https://www.baremon.eu/"
@@ -43,7 +43,7 @@ Issues = "https://github.com/baremonconsulting/baremon-access-regression/issues"
 Changelog = "https://github.com/baremonconsulting/baremon-access-regression/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-snowflake = ["snowflake-connector-python==5.3.0"]
+snowflake = ["snowflake-connector-python>=4.8.1,<=5.4.0"]
 test = ["baremon-access-regression[snowflake]"]
 
 [project.scripts]

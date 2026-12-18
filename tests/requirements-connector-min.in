@@ -1,0 +1,3 @@
+# Minimum offline connector combination on Linux x64, CPython 3.12.
+-r requirements-reference-min.in
+snowflake-connector-python==4.8.1

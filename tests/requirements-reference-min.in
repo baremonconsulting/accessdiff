@@ -1,0 +1,2 @@
+# Minimum YAML runtime for the offline CLI matrix.
+PyYAML==6.0.2

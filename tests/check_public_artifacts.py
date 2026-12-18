@@ -129,6 +129,15 @@ def check_distributions(directory: Path) -> tuple[Path, Path, str]:
             "docs/ci-supply-chain.md",
             ".github/dependabot.yml",
             "tests/check_complexity.py",
+            "tests/check_dependency_bounds.py",
+            "tests/requirements-reference-min.in",
+            "tests/requirements-reference-min.txt",
+            "tests/requirements-reference-max.in",
+            "tests/requirements-reference-max.txt",
+            "tests/requirements-connector-min.in",
+            "tests/requirements-connector-min.txt",
+            "tests/requirements-connector-max.in",
+            "tests/requirements-connector-max.txt",
             "tests/requirements-build.in",
             "tests/requirements-build.txt",
             "tests/requirements-quality.in",
@@ -206,7 +215,12 @@ def write_reference_profiles(path: Path) -> None:
     path.write_text("\n\n".join(sections), encoding="utf-8")
 
 
-def check_installed_cli(artifact: Path, wheelhouse: Path, version: str) -> None:
+def check_installed_cli(
+    artifact: Path,
+    wheelhouse: Path,
+    version: str,
+    reference_lock: Path = ROOT / "tests/requirements-reference.txt",
+) -> None:
     with TemporaryDirectory(prefix="baremon-access-regression-install-") as directory:
         env = Path(directory)
         process_env = os.environ.copy()
@@ -228,7 +242,7 @@ def check_installed_cli(artifact: Path, wheelhouse: Path, version: str) -> None:
             "--profiles",
             profiles_path,
         ]
-        requirements = ["-r", ROOT / "tests/requirements-reference.txt"]
+        requirements = ["-r", reference_lock]
         if artifact.name.endswith(".tar.gz"):
             requirements.extend(["-r", ROOT / "tests/requirements-build.txt"])
         for command in (
@@ -311,7 +325,12 @@ def check_installed_cli(artifact: Path, wheelhouse: Path, version: str) -> None:
     print(f"Verified fresh installation of {artifact.name}")
 
 
-def check_installations(wheel: Path, sdist: Path, version: str) -> None:
+def check_installations(
+    wheel: Path,
+    sdist: Path,
+    version: str,
+    reference_lock: Path = ROOT / "tests/requirements-reference.txt",
+) -> None:
     with TemporaryDirectory(
         prefix="baremon-access-regression-dependencies-"
     ) as directory:
@@ -327,7 +346,7 @@ def check_installations(wheel: Path, sdist: Path, version: str) -> None:
                 "--dest",
                 wheelhouse,
                 "-r",
-                "tests/requirements-reference.txt",
+                reference_lock,
                 "-r",
                 "tests/requirements-build.txt",
             ],
@@ -335,7 +354,7 @@ def check_installations(wheel: Path, sdist: Path, version: str) -> None:
             check=True,
         )
         for artifact in (wheel, sdist):
-            check_installed_cli(artifact, wheelhouse, version)
+            check_installed_cli(artifact, wheelhouse, version, reference_lock)
 
 
 def report_validator(version: int) -> Draft202012Validator:
@@ -367,6 +386,13 @@ def check_report_examples() -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dist_dir", type=Path)
+    parser.add_argument(
+        "--reference-lock",
+        type=Path,
+        default=ROOT / "tests/requirements-reference.txt",
+        help="Hash-locked base dependency file for fresh installation checks",
+    )
     args = parser.parse_args()
     check_report_examples()
-    check_installations(*check_distributions(args.dist_dir.resolve()))
+    wheel, sdist, version = check_distributions(args.dist_dir.resolve())
+    check_installations(wheel, sdist, version, args.reference_lock.resolve())
