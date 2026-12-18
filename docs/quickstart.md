@@ -3,8 +3,9 @@
 Use a clean checkout of the revision under test. Record the full commit SHA,
 Python version and package version in the reproduction notes. The published
 `v0.1.0` tag and checksums identify the released source and distributions.
-The offline example below defaults to that release. A development candidate
-must use its separately approved revision and recorded version.
+The offline example below uses the GitHub Release wheel and the matching
+tagged examples. A development candidate must use its separately approved
+revision and recorded version.
 
 ## Compare synthetic reports offline
 
@@ -20,14 +21,18 @@ git switch --detach v0.1.0
 git rev-parse HEAD
 python3.12 -m venv .venv
 . .venv/bin/activate
-python -m pip install .
+python -m pip install \
+  'https://github.com/baremonconsulting/baremon-access-regression/releases/download/v0.1.0/baremon_access_regression-0.1.0-py3-none-any.whl#sha256=9c949016728d06d0f004883aeacfd023428c71fc430f4204081f009f44bd97eb'
 baremon-access-regression --version
 baremon-access-regression validate examples/quickstart/items.yaml \
   --profiles examples/profiles.toml
 baremon-access-regression diff examples/reports/v2/pass.json examples/reports/v2/fail.json
 ```
 
-During release qualification, use the approved full SHA in place of the tag. The last command prints the two Team A regressions and exits 1.
+For an unpublished release candidate, detach at the approved full SHA in
+place of the tag and install from that checkout with `python -m pip install .`
+in place of the published-wheel command. Record the candidate revision and
+version. The last command prints the two Team A regressions and exits 1.
 Compare the same baseline with `pass.json` for exit 0, with `mask-loss.json`
 for the agent-only regression, or with `error.json` for execution error and
 exit 2. See [the comparison guide](snowflake-testing.md#compare-two-reports)

@@ -1,6 +1,9 @@
 # Migrate to Baremon Access Regression
 
-Use a fresh virtual environment and install from the repository. The CLI
+Use a fresh virtual environment and follow the
+[released installation](../README.md#install-the-released-version) from
+GitHub Releases. For unreleased functionality, use a separate
+[development checkout](../README.md#development-checkout-unreleased). The CLI
 and distribution are named `baremon-access-regression`, the Python package
 is `baremon_access_regression` and the repository is
 [baremonconsulting/baremon-access-regression](https://github.com/baremonconsulting/baremon-access-regression).

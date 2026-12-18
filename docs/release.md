@@ -1,5 +1,8 @@
 # Qualify and publish a release
 
+GitHub Releases is the default public distribution channel. Production
+PyPI publication is deferred until a separate release decision.
+
 Use the [quickstart](quickstart.md) for independent verification before
 tagging a release. Record the full source SHA, the exact PASS, planned FAIL
 and restored PASS results for both scenarios, the Streamlit viewer and
@@ -70,8 +73,8 @@ provide the released example of this evidence record.
 
 ## Publish the same files
 
-After the candidate is verified and production publication is approved,
-dispatch the workflow on the same tag with `destination=pypi`,
+When production PyPI publication is separately approved and the candidate
+is verified, dispatch the workflow on the same tag with `destination=pypi`,
 `expected_revision` and `candidate_run_id`. Promotion checks the source
 and successful TestPyPI verification, then uploads the same archives.
 Confirm that the PyPI files match both SHA-256 digests.

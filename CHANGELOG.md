@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Complete distribution metadata and document GitHub Releases as the
+  default channel, with checksum-verified wheel installation.
 - Add repository community guidance, a private security reporting link,
   maintainer ownership and copyright notices in the distributions.
 - Require hash-locked dependencies for all workflow installation paths,

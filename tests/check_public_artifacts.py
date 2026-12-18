@@ -10,6 +10,7 @@ import tomllib
 import venv
 import zipfile
 from email.parser import BytesParser
+from email.utils import getaddresses
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -43,6 +44,8 @@ def check_metadata(
     expected = {
         "Name": project["name"],
         "Version": project["version"],
+        "Summary": project["description"],
+        "Description-Content-Type": "text/markdown",
         "Requires-Python": project["requires-python"],
         "License-Expression": project["license"],
     }
@@ -51,6 +54,27 @@ def check_metadata(
             raise ValueError(
                 f"Distribution metadata differs from pyproject.toml: {field}"
             )
+    if metadata.get_payload(decode=True) != (ROOT / project["readme"]).read_bytes():
+        raise ValueError("Distribution description differs from README.md")
+    maintainers = [
+        (maintainer["name"], maintainer["email"])
+        for maintainer in project["maintainers"]
+    ]
+    if getaddresses(metadata.get_all("Maintainer-email", [])) != maintainers:
+        raise ValueError("Distribution maintainers differ from pyproject.toml")
+    keywords = {keyword.strip() for keyword in metadata.get("Keywords", "").split(",")}
+    if keywords != set(project["keywords"]):
+        raise ValueError("Distribution keywords differ from pyproject.toml")
+    if set(metadata.get_all("Classifier", [])) != set(project["classifiers"]):
+        raise ValueError("Distribution classifiers differ from pyproject.toml")
+    urls = dict(
+        (label.strip(), url.strip())
+        for label, url in (
+            value.split(",", 1) for value in metadata.get_all("Project-URL", [])
+        )
+    )
+    if urls != project["urls"]:
+        raise ValueError("Distribution project URLs differ from pyproject.toml")
     if set(metadata.get_all("License-File", [])) != set(project["license-files"]):
         raise ValueError("Distribution metadata does not declare the license files")
     for name in project["license-files"]:

@@ -1,9 +1,12 @@
 # Test a Snowflake access suite
 
 This guide follows the development checkout on `main`. For the released
-v0.1.0 CLI, use the [v0.1.0 guide](https://github.com/baremonconsulting/baremon-access-regression/blob/v0.1.0/docs/snowflake-testing.md).
-Install from the checkout that corresponds to your intended version and use the
-matching [supported environment](../README.md#supported-environments).
+v0.1.0 CLI, follow the
+[released installation](../README.md#install-the-released-version) and the
+[v0.1.0 guide](https://github.com/baremonconsulting/baremon-access-regression/blob/v0.1.0/docs/snowflake-testing.md).
+For development, install from the checkout that corresponds to your intended
+revision and use the matching
+[supported environment](../README.md#supported-environments).
 
 Use the isolated [manual reference fixture](../examples/reference/README.md)
 for this example. Install from the repository root. Add the `snowflake`
