@@ -98,6 +98,10 @@ The development checkout also exposes [standalone merge and store commands](snow
 for trusted CI in other repositories. The final JSON artifact and the Actions
 summary show available tests, diagnostics and missing profile reports. A missing profile retains its planned
 tests as `NOT_RUN` and sets the assembled run to `INCOMPLETE`.
+For CI consumers that accept JUnit, the development checkout also offers an
+[offline JUnit export](snowflake-testing.md#export-junit-xml-for-ci) of the
+assembled sanitized JSON. Archive both formats and preserve the original
+process outcome.
 
 The final job saves the assembled report even when its outcome is `FAIL`,
 `ERROR` or `INCOMPLETE`. It checks the SHA-256 of the bytes it validates

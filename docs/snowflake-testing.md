@@ -245,6 +245,68 @@ installed, run:
 python -m unittest discover -s tests -p test_report_commands.py -v
 ```
 
+## Export JUnit XML for CI
+
+The development checkout can convert a validated, sanitized V1 or V2 JSON
+report offline. The original JSON remains available as the full run summary.
+For CI jobs that collect separate profiles, convert the assembled report so
+the XML represents the entire planned attempt.
+
+```bash
+baremon-access-regression junit examples/reports/v2/pass.json --output junit.xml
+```
+
+The output has one suite and one testcase for each planned profile and test ID.
+Testcases are ordered by profile and test ID. Their class names have the form
+`baremon_access_regression.<profile>`. Use reviewed, non-sensitive aliases in the
+suite and profiles, as required by the JSON report contract.
+
+| JSON result | JUnit testcase |
+| --- | --- |
+| `PASS` | No failure, error or skipped element |
+| `FAIL` | `failure` with the fixed deviation diagnostic |
+| `ERROR` | `error` with the fixed operational diagnostic |
+| `NOT_RUN` | `skipped` with message `NOT_RUN` |
+
+An `INCOMPLETE` report also contains a reserved run-level testcase named
+`__run__` in class `baremon_access_regression.run`, with a run error
+(`CONFIGURATION_ERROR`, `INTERRUPTED` or `INCOMPLETE`). This makes even a
+skipped-only or empty attempt unsuccessful in JUnit. The suite and root counts
+include this additional testcase. Suite properties retain `report_status`,
+`planned_tests` and `report_schema_version`.
+
+V2 includes an attempt timestamp and elapsed seconds when the corresponding
+timestamps are known. Per-test timings and unknown timestamps are omitted.
+The XML includes only sanitized aliases, outcome codes, aggregate counts and
+known attempt timing. It omits SQL, source or expected values, query IDs,
+connection details, runtime versions, run IDs and revision labels.
+
+The command writes a new XML file atomically and leaves both the input JSON and
+any existing output file intact. It rejects internal or invalid JSON reports.
+
+| Exit status | Outcome |
+| --- | --- |
+| `0` | `PASS`; JUnit XML written. |
+| `1` | `FAIL`; JUnit XML written. |
+| `2` | `ERROR` or `INCOMPLETE` with XML written, or conversion/write failure with no new output. |
+
+Capture the exit code so CI can publish both artifacts even for unsuccessful
+outcomes. For example, after a trusted merge job has produced `merged.json`:
+
+```bash
+junit_code=0
+baremon-access-regression junit merged.json --output junit.xml || junit_code=$?
+# Archive merged.json and the new junit.xml, if created, even on failure.
+# Gate the job on the original run/merge result and the JUnit conversion result.
+```
+
+Run the offline projection tests from the development checkout with the
+[locked test tools](trusted-snowflake-ci.md#reproduce-from-a-clean-checkout):
+
+```bash
+python -m unittest discover -s tests -p test_junit_command.py -v
+```
+
 ## Compare two reports
 
 Run `baremon-access-regression diff` with sanitized JSON reports from two attempts. The command
