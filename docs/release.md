@@ -8,10 +8,15 @@ receipt should identify the verified source and its test environment.
 
 ## Verify the candidate
 
-1. Confirm required public checks on the approved commit on `main`.
-   Check `pyproject.toml`, `LICENSE` and the version section in
-   [the changelog](../CHANGELOG.md). Create the reviewed `v0.1.0` tag at
-   that commit. Check the peeled tag commit before dispatching.
+1. Prepare the approved release version on `main`. Set `pyproject.toml`
+   to the final version (a plain `X.Y.Z` without a development suffix),
+   complete the corresponding version section in [the changelog](../CHANGELOG.md),
+   and update the version-specific installation and documentation links for
+   that release. Confirm `LICENSE`, the installed CLI version and required
+   public checks on the exact approved commit. Create the matching
+   reviewed `vX.Y.Z` tag at that commit. The release workflow checks the
+   final version, tag and approved SHA before building. Check the peeled
+   tag commit before dispatching.
 2. Configure `testpypi` and `pypi` as distinct GitHub deployment environments
    with the approved release tag policy and reviewers. In the corresponding
    index, register a Trusted Publisher for
@@ -51,3 +56,18 @@ identifies the repository, tag, full commit SHA and build workflow run.
 If an index upload stops partway through, compare the files already present
 with the candidate digests before authorizing a retry. Preserve the original
 candidate and retain the verification run before its artifacts expire.
+
+## Resume development after publication
+
+After the release and its assets have been read back and verified, prepare a
+reviewed change on `main` that sets the next planned development version in
+`pyproject.toml`. For example, after publishing `v0.2.0`, set
+`0.3.0.dev0` for the next development line.
+
+Update the README's default release installation and versioned documentation
+links to the newly published release. Keep the development installation and
+unreleased functionality explicitly marked, and start the next Unreleased
+changelog section. Rebuild and install the development package in a clean
+environment, verify both CLI version entry points and run the public checks.
+The published tag and distribution files continue to identify that exact
+release.

@@ -88,10 +88,12 @@ data, expectations and verified connection profiles throughout.
 A planned FAIL appears as FAIL in the V2 report. The phase passes its
 qualification only when every expected row observation and diagnostic matches.
 The writer imports the archived report and a separate viewer checks every
-stored test result against it. The writer repeats the baseline import through
-the installed standalone `store` command using the same dedicated identity.
-The job checks the exact receipt and records its report SHA-256. It also
-submits a separate V1 baseline receipt. The viewer checks the retained first
+stored test result against it. In the development workflow on `main`, the
+writer repeats the baseline import through the unreleased standalone `store`
+command using the same dedicated identity. The job checks the exact receipt
+and records its report SHA-256. The v0.1.0 lab uses its workflow's built-in
+import step for this replay. The writer also submits a separate V1 baseline
+receipt. The viewer checks the retained first
 import time, UTC attempt order and unknown timestamps on the V1 receipt.
 The baseline writer also submits the [shared report examples](../reports/README.md)
 to both importer versions. The viewer verifies accepted results and the absence

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Identify development builds with a development version and direct released
+  installations to the matching GitHub Release.
+- Add a reusable GitHub setup Action that installs the verified v0.1.0 wheel
+  with SHA-256 verification and hash-locked dependencies.
 - Convert sanitized V1 or V2 JSON reports to JUnit XML with `junit`. Preserve
   access deviations, operational errors, skipped tests and incomplete runs
   as distinct CI outcomes.
