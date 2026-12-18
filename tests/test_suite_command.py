@@ -807,11 +807,13 @@ class SuiteCommandTests(unittest.TestCase):
         connections.write_text(
             '[a_agent]\nauthenticator = "SNOWFLAKE_JWT"\n', encoding="utf-8"
         )
+        connection_alias = self.directory / "connections-alias.toml"
+        connection_alias.symlink_to(connections.name)
         status, output = self.invoke(
             "--profile",
             "a_agent",
             "--connections",
-            str(connections),
+            str(connection_alias),
             "--query-tag",
             "ACD5:123:1:baseline",
         )
@@ -821,7 +823,7 @@ class SuiteCommandTests(unittest.TestCase):
         self.connect.assert_called_once()
         settings = self.connect.call_args.kwargs
         self.assertEqual(settings["connection_name"], "a_agent")
-        self.assertEqual(settings["connections_file_path"], str(connections))
+        self.assertEqual(settings["connections_file_path"], str(connections.resolve()))
         self.assertEqual(settings["user"], IDENTITIES["a_agent"])
         self.assertEqual(settings["role"], PROFILE["role"])
         self.assertEqual(
