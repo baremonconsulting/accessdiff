@@ -10,10 +10,34 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
+maintainers = [{ name = "Baremon s.r.o.", email = "baremonconsulting@gmail.com" }]
+keywords = [
+    "snowflake",
+    "access-control",
+    "regression-testing",
+    "row-level-security",
+    "data-masking",
+    "data-security",
+]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS :: MacOS X",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Database",
+    "Topic :: Security",
+    "Topic :: Software Development :: Testing",
+    "Typing :: Typed",
+]
 dependencies = ["PyYAML==6.0.4"]
 
 [project.urls]
-Homepage = "https://github.com/baremonconsulting/baremon-access-regression"
+Homepage = "https://www.baremon.eu/"
+Repository = "https://github.com/baremonconsulting/baremon-access-regression"
 Documentation = "https://github.com/baremonconsulting/baremon-access-regression#readme"
 Issues = "https://github.com/baremonconsulting/baremon-access-regression/issues"
 Changelog = "https://github.com/baremonconsulting/baremon-access-regression/blob/main/CHANGELOG.md"

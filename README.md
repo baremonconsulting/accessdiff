@@ -43,6 +43,9 @@ See the [public CLI checks](.github/workflows/public-checks.yml),
 
 ## Install the released version
 
+GitHub Releases is the default distribution channel. Production PyPI
+publication is deferred until a separate release decision.
+
 Install the latest release,
 [v0.1.0](https://github.com/baremonconsulting/baremon-access-regression/releases/tag/v0.1.0),
 from its published wheel.
@@ -51,11 +54,12 @@ from its published wheel.
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install \
-  'https://github.com/baremonconsulting/baremon-access-regression/releases/download/v0.1.0/baremon_access_regression-0.1.0-py3-none-any.whl'
+  'https://github.com/baremonconsulting/baremon-access-regression/releases/download/v0.1.0/baremon_access_regression-0.1.0-py3-none-any.whl#sha256=9c949016728d06d0f004883aeacfd023428c71fc430f4204081f009f44bd97eb'
 baremon-access-regression --version
 ```
 
-The expected version is `0.1.0`. The release includes the wheel, source
+The expected version is `0.1.0`. The URL includes the published SHA-256
+digest for pip to verify the wheel. The release includes the wheel, source
 distribution and `SHA256SUMS` for
 [checksum verification](docs/release.md#publish-the-same-files).
 
