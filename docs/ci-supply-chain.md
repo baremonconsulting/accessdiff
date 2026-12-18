@@ -43,8 +43,9 @@ reviewed change before qualifying a new version.
 | Offline connector upper endpoint | CPython 3.12, Ubuntu x64 | 6.0.5 | 5.4.0 |
 | Protected live and release reference | CPython 3.12, Ubuntu x64 | 6.0.4 | 5.3.0 in connector jobs |
 
-The connector endpoint jobs verify the installed metadata bounds, actual
-connector import, dependency consistency and bundled offline tests. The
+The connector endpoint jobs compare installed dependency versions with the
+declared bounds, verify connector import and dependency consistency, and run
+the bundled offline tests. The
 protected live workflow retains its exact reference and connector locks.
 Historical live qualification recorded Python 3.12.16, connector 5.3.0 and
 Snowflake service version 10.44.101 in the
