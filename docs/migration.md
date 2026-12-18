@@ -11,7 +11,7 @@ files, and the `RESULTS_V1` and `RESULTS_V2` interfaces can still be used.
 
 | Previous workflow file | Current procedure |
 | --- | --- |
-| `acd3-live-pilot.yml` | The [automated lab](../examples/lab/README.md) verifies the ordinary and agentic service identities. |
+| `acd3-live-pilot.yml` | The [automated lab](../examples/lab/README.md) verifies selected outcomes in ordinary and agent-active direct SQL sessions. |
 | `acd4-reference.yml` | The automated lab verifies the fixture, policy changes and recovery. The [manual reference fixture](../examples/reference/README.md) remains available. |
 | `acd8-trusted-ci.yml` | [Snowflake reference checks](trusted-snowflake-ci.md) use `snowflake-reference-checks.yml` for a prepared fixture and retain the result. |
 | `lab-lifecycle.yml`, `lab-phase.yml` | **Snowflake access regression lab** calls **Check a Snowflake regression lab phase**. Their paths and job IDs are stable. |

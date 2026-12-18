@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Clarify the scope of PASS, the profile's expected agent flag, synthetic
+  expectations, declared comparison revisions and trusted-query boundaries.
 - Identify development builds with a development version and direct released
   installations to the matching GitHub Release.
 - Add a reusable GitHub setup Action that installs the verified v0.1.0 wheel
