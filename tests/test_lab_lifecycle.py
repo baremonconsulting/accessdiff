@@ -3,7 +3,10 @@
 import json
 import re
 import sqlite3
+import subprocess
+import sys
 import tempfile
+import tomllib
 import unittest
 from contextlib import closing, contextmanager, nullcontext
 from itertools import count
@@ -321,10 +324,78 @@ class LabLifecycleTests(unittest.TestCase):
                 cursor.execute.side_effect = execute
                 yield cursor, RUNTIME["snowflake"]
 
+            def cli_store(args, **options):
+                self.assertEqual(
+                    args[:5],
+                    [
+                        sys.executable,
+                        "-m",
+                        "baremon_access_regression",
+                        "store",
+                        str(run.SUITE),
+                    ],
+                )
+                self.assertTrue(options["capture_output"])
+                self.assertTrue(options["text"])
+                self.assertFalse(options["check"])
+
+                def option(name):
+                    return args[args.index(name) + 1]
+
+                profile = tomllib.loads(
+                    Path(option("--writer-profiles")).read_text(encoding="utf-8")
+                )
+                self.assertEqual(
+                    profile,
+                    {
+                        "profiles": {
+                            "results_writer": self.config.profile("results_writer")
+                        }
+                    },
+                )
+                self.assertEqual(
+                    option("--run-id"), "snowflake-regression-123-baseline"
+                )
+                self.assertEqual(option("--attempt"), "1")
+                self.assertEqual(option("--tool-revision"), self.invocation.revision)
+                self.assertEqual(option("--report-version"), "2")
+                self.assertEqual(
+                    option("--policy-revision"), database.POLICIES["baseline"]
+                )
+                self.assertEqual(
+                    option("--context-revision"), f"lab-{self.invocation.config_sha256}"
+                )
+                self.assertEqual(
+                    {
+                        args[i + 1]
+                        for i, value in enumerate(args)
+                        if value == "--profile-type"
+                    },
+                    {f"{name}={kind}" for name, kind in READER_TYPES.items()},
+                )
+                path = Path(option("--report"))
+                checksum = run.report_digest(path)
+                self.assertEqual(option("--sha256"), checksum)
+                self.assertEqual(
+                    handlers[database.IMPORT_V2](
+                        importer, path.read_text(encoding="utf-8")
+                    ),
+                    "ACCEPTED",
+                )
+                receipt = {
+                    "run_id": option("--run-id"),
+                    "attempt": 1,
+                    "status": "PASS",
+                    "report_sha256": checksum,
+                    "stored": True,
+                }
+                return subprocess.CompletedProcess(args, 0, json.dumps(receipt), "")
+
             with (
                 patch.object(database, "session", storage_session),
                 patch.object(database, "verify_result_permissions") as permissions,
                 patch.object(run, "metadata", return_value=RUNTIME),
+                patch.object(run.subprocess, "run", side_effect=cli_store) as replay,
             ):
                 for name in database.PHASES:
                     phase, directory = self.phase_evidence(name, root)
@@ -361,6 +432,7 @@ class LabLifecycleTests(unittest.TestCase):
                         ("INCOMPLETE", 1, "b_service", "PASS"),
                     ],
                 )
+            replay.assert_called_once()
             self.assertEqual(identities, ["results_writer"] * 5 + ["results_viewer"])
             self.assertEqual(importer.calls, 18)
             self.assertEqual(
@@ -373,6 +445,34 @@ class LabLifecycleTests(unittest.TestCase):
             proof.write_text(json.dumps(proof_data))
             with self.assertRaisesRegex(LabError, "archived result readback"):
                 run.cleanup_foreign(self.invocation, proof)
+
+    def test_standalone_store_replay_rejects_unrelated_or_wrongly_typed_receipts(self):
+        with tempfile.TemporaryDirectory() as work:
+            phase, directory = self.phase_evidence("baseline", Path(work))
+            archived = run.checked_report(phase, directory)
+            valid = {
+                "run_id": archived.report["run_id"],
+                "attempt": archived.report["attempt"],
+                "status": archived.report["status"],
+                "report_sha256": archived.sha256,
+                "stored": True,
+            }
+            for change in (
+                {"report_sha256": "0" * 64},
+                {"attempt": True},
+                {"stored": 1},
+            ):
+                with self.subTest(change=change):
+                    result = subprocess.CompletedProcess(
+                        [], 0, json.dumps({**valid, **change}), ""
+                    )
+                    with (
+                        patch.object(run.subprocess, "run", return_value=result),
+                        self.assertRaisesRegex(LabError, "receipt does not match"),
+                    ):
+                        run.replay_with_cli(
+                            phase, self.config, directory / run.REPORT_NAME, archived
+                        )
 
     def test_the_same_report_diagnostic_does_not_prove_a_wrong_row_loss(self):
         with tempfile.TemporaryDirectory() as work:

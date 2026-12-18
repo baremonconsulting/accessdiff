@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from contextlib import closing
 from http.client import HTTPSConnection
 from pathlib import Path
-from typing import Protocol, Self
+from typing import Literal, Protocol, Self
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from baremon_access_regression.profiles import CONNECTION_FIELDS, Profile
@@ -142,7 +142,13 @@ def verify_context(cursor: Cursor, profile: Profile) -> str:
 
 
 def connect_profile(
-    name: str, profile: Profile, connections_file: Path | None, tag_prefix: str
+    name: str,
+    profile: Profile,
+    connections_file: Path | None,
+    tag_prefix: str,
+    *,
+    paramstyle: Literal["qmark"] | None = None,
+    autocommit: bool | None = None,
 ) -> Connection:
     """Open a named or workload-identity Snowflake connection for the profile."""
     import snowflake.connector
@@ -155,6 +161,10 @@ def connect_profile(
     settings: dict[str, object] = {
         key: value for key, value in profile.items() if key in CONNECTION_FIELDS
     }
+    if paramstyle is not None:
+        settings["paramstyle"] = paramstyle
+    if autocommit is not None:
+        settings["autocommit"] = autocommit
     if connections_file is None:
         settings.update(
             connection_name=None,

@@ -135,6 +135,116 @@ from independently scheduled jobs. Use `--query-tag` for private Snowflake
 correlation. The default prefix is `snowflake-access-check`. Query IDs belong
 in restricted storage.
 
+## Assemble and store reports from separate CI jobs
+
+The development checkout provides standalone `merge` and `store` commands.
+Install the package from the reviewed revision used by the trusted CI. The
+YAML suite and explicitly declared profile types form the expected test
+manifest. Obtain these inputs, the run ID, attempt and revision labels from
+trusted CI configuration. Keep them independent of downloaded profile
+artifacts.
+
+Each profile job selects its own identity using `test --profile`. Keep its
+sanitized report in `report.json` and its actual process exit code in
+`exit-code.txt` (a single line containing `0`, `1` or `2`). Archive both even
+when a test fails. The following Bash fragments illustrate a shared plan
+for the synthetic reference suite. Use the same `plan` arguments in every
+job, with the run ID, attempt and policy revision supplied by that job's
+trusted orchestration.
+
+```bash
+plan=(examples/reference/expectations-v2.yaml
+  --run-id synthetic-ci-001 --attempt 1 --report-version 2
+  --tool-revision "$(git rev-parse HEAD)"
+  --policy-revision team-visibility-v1 --context-revision example-context-v1)
+profile_types=(--profile-type a_service=SERVICE
+  --profile-type a_agent=SERVICE_AGENT --profile-type b_service=SERVICE)
+```
+
+In a protected reader job, set `profile` to its planned alias, `artifact_dir`
+to a new output directory and `reader_profiles` to its authorized profile
+file. Capture the outcome before submitting the artifact to the trusted
+merge job. These example commands use the already configured workload
+identity for that job.
+
+```bash
+mkdir -p "$artifact_dir"
+code=0
+baremon-access-regression test "${plan[@]}" \
+  --profile "$profile" --profiles "$reader_profiles" \
+  --report "$artifact_dir/report.json" || code=$?
+printf '%s\n' "$code" > "$artifact_dir/exit-code.txt"
+```
+
+Merge in a job that has the trusted suite and downloaded profile directories.
+Supply the expected type of every primary test profile exactly once. A
+control-only profile has no independent report shard. The producer version
+must also match. It defaults to the installed package version, and can be
+pinned explicitly with `--tool-version` for historical reports.
+
+```bash
+merge_code=0
+baremon-access-regression merge "${plan[@]}" "${profile_types[@]}" \
+  --artifact a_service=artifacts/a_service \
+  --artifact a_agent=artifacts/a_agent \
+  --artifact b_service=artifacts/b_service \
+  --report merged.json > merge-receipt.json || merge_code=$?
+```
+
+`merge` checks shard identity, attempt, source and suite revisions, manifest,
+verified context and exit markers using the shared report assembler. Missing
+or invalid shards retain their planned `NOT_RUN` tests. The resulting
+`INCOMPLETE` report is evidence that the full suite did not produce a verdict.
+The command reserves a new report path and emits a JSON receipt with its
+SHA-256, profile states and received shard hashes. Both V1 and V2 are supported.
+Each archived report, including the merged report, must fit in 1 MiB. An
+oversized result returns code `2` without a valid receipt for `store`.
+The outcome exits are `0` for `PASS`, `1` for `FAIL`, and `2` for `ERROR`,
+`INCOMPLETE` or a command error. A successful write has a receipt even for a
+nonzero outcome. Archive the report and pass its digest from the trusted merge
+job to the protected writer.
+
+Run `store` only using a dedicated ordinary service writer configured for an
+[authorized result store](../examples/results/README.md). Provide a TOML file
+with exactly one writer profile and a distinct alias. The writer's configured
+database and schema determine the import target. The command accepts a named
+connection file with `--connections` for local authentication or uses the
+configured workload identity when it is omitted. Keep all connection material
+in restricted storage. The database administrator provisions the separate
+writer and viewer permissions in advance.
+
+```bash
+report_sha256=$(python -c 'import json; print(json.load(open("merge-receipt.json"))["report_sha256"])')
+store_code=0
+baremon-access-regression store "${plan[@]}" "${profile_types[@]}" \
+  --report merged.json --sha256 "$report_sha256" \
+  --writer-profiles "$writer_profiles" > store-receipt.json || store_code=$?
+```
+
+Only run the writer step when the trusted merge job produced a valid report
+and receipt. `store` verifies the digest and full expected manifest before
+connecting. It enables autocommit for the dedicated writer session and verifies
+its configured context on the same cursor used for the bound, versioned import.
+[Snowflake Connector API](https://docs.snowflake.com/en/developer-guide/python-connector/python-connector-api).
+The JSON receipt contains `stored: true` and
+the report SHA-256 after acceptance. The exit code reflects the stored outcome
+using the same `0/1/2` mapping. A storage error returns `2` without a success
+receipt. Preserve the merge and store exit codes when gating the CI result,
+and retain evidence for nonpassing attempts. If the writer loses its receipt,
+retry the same verified report and digest. The result views deduplicate
+identical replays. Use the independently authorized viewer to read back the
+stored attempt.
+
+The offline reproduction exercises both public commands using synthetic
+profile reports, the versioned import handlers and the local result-view
+harness. From a clean development checkout with the
+[locked test tools](trusted-snowflake-ci.md#reproduce-from-a-clean-checkout)
+installed, run:
+
+```bash
+python -m unittest discover -s tests -p test_report_commands.py -v
+```
+
 ## Compare two reports
 
 Run `baremon-access-regression diff` with sanitized JSON reports from two attempts. The command

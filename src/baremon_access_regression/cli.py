@@ -2,8 +2,11 @@
 
 import argparse
 import json
+import logging
+import re
 import sys
 import tomllib
+from contextlib import closing
 from dataclasses import asdict
 from pathlib import Path
 from uuid import uuid4
@@ -18,15 +21,35 @@ from baremon_access_regression.compare import (
     compare_runs,
     read_report,
 )
-from baremon_access_regression.profiles import count_profiles
+from baremon_access_regression.profiles import (
+    ACCOUNT,
+    USER_TYPES,
+    count_profiles,
+    load_profiles,
+)
 from baremon_access_regression.report import (
     LABEL,
     MAX_ATTEMPT,
     TOOL_REVISION,
+    TOOL_VERSION,
     RunReport,
     tool_version,
 )
-from baremon_access_regression.runner import run, validate_run
+from baremon_access_regression.report_assembly import (
+    assemble_profiles,
+    read_report as read_archived_report,
+)
+from baremon_access_regression.report_storage import RESULT_SCOPE, store_report
+from baremon_access_regression.runner import (
+    ADMIN_ROLES,
+    EXIT_CODES,
+    MAX_QUERY_TAG_LENGTH,
+    QUERY_TAG,
+    run,
+    validate_named_connections,
+    validate_run,
+)
+from baremon_access_regression.session import connect_profile, verify_context
 from baremon_access_regression.suite import SuiteError, load_suite
 
 
@@ -209,6 +232,187 @@ def diff_reports(args: argparse.Namespace) -> int:
     return int(any(row.change is Change.REGRESSION for row in result.rows))
 
 
+def add_pipeline_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("suite", type=Path, help="trusted versioned YAML suite")
+    parser.add_argument(
+        "--report", type=Path, required=True, help="assembled report path"
+    )
+    parser.add_argument(
+        "--run-id", required=True, help="expected shared run identifier"
+    )
+    parser.add_argument(
+        "--attempt", type=int, default=1, help="expected attempt number"
+    )
+    parser.add_argument(
+        "--tool-revision", required=True, help="expected producer Git commit ID"
+    )
+    parser.add_argument(
+        "--tool-version", help="expected producer version (default: installed version)"
+    )
+    parser.add_argument("--policy-revision", help="expected applied policy revision")
+    parser.add_argument(
+        "--context-revision", help="expected profile configuration revision"
+    )
+    parser.add_argument(
+        "--report-version",
+        type=int,
+        choices=(1, 2),
+        help="expected JSON schema version (default: 1)",
+    )
+    parser.add_argument(
+        "--profile-type",
+        action="append",
+        required=True,
+        metavar="PROFILE=TYPE",
+        help="expected SERVICE or SERVICE_AGENT type for each planned profile (repeatable)",
+    )
+    parser.set_defaults(include_query_ids=False)
+
+
+def prepare_pipeline(
+    parser: argparse.ArgumentParser, args: argparse.Namespace
+) -> tuple[RunReport, dict[str, bool]]:
+    planned = prepare_report(parser, args)
+    assert planned is not None
+    if args.tool_version is not None:
+        if not TOOL_VERSION.fullmatch(args.tool_version):
+            raise SuiteError("invalid expected producer version")
+        planned.tool_version = args.tool_version
+    planned.plan(load_suite(args.suite), None)
+    flags: dict[str, bool] = {}
+    for assignment in args.profile_type:
+        name, separator, kind = assignment.partition("=")
+        if not separator or name in flags or kind not in USER_TYPES:
+            raise SuiteError("profile types must be unique PROFILE=TYPE assignments")
+        flags[name] = kind == "SERVICE_AGENT"
+    if flags.keys() != {profile for _, profile in planned.results}:
+        raise SuiteError("profile types must exactly cover the trusted suite manifest")
+    return planned, flags
+
+
+def merge_reports(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    try:
+        planned, flags = prepare_pipeline(parser, args)
+        artifacts: dict[str, Path] = {}
+        for assignment in args.artifact:
+            name, separator, directory = assignment.partition("=")
+            if not separator or not directory or name not in flags or name in artifacts:
+                raise SuiteError("artifacts must map each planned profile at most once")
+            artifacts[name] = Path(directory)
+        assembly = assemble_profiles(planned, artifacts, flags)
+        if not assembly.report.write():
+            return 2
+        verified, digest = read_archived_report(planned, flags)
+        summary = assembly.report.summary()
+        if verified.summary() != summary:
+            raise ValueError("assembled report changed")
+        print(
+            json.dumps(
+                {
+                    "run_id": summary["run_id"],
+                    "attempt": summary["attempt"],
+                    "status": summary["status"],
+                    "report_sha256": digest,
+                    "profile_states": assembly.profile_states,
+                    "profile_sha256": assembly.profile_digests,
+                },
+                sort_keys=True,
+            )
+        )
+        return EXIT_CODES.get(summary["status"], 2)
+    except SuiteError as error:
+        print(f"ERROR merge — {error}", file=sys.stderr)
+    except (OSError, RuntimeError, ValueError, yaml.YAMLError):
+        print("ERROR merge — could not assemble or verify the report", file=sys.stderr)
+    except KeyboardInterrupt:
+        print("ERROR merge interrupted", file=sys.stderr)
+    return 2
+
+
+def store_assembled_report(
+    parser: argparse.ArgumentParser, args: argparse.Namespace
+) -> int:
+    if not re.fullmatch(r"[0-9a-f]{64}", args.sha256):
+        parser.error("--sha256 must be a lowercase SHA-256 digest")
+    try:
+        planned, flags = prepare_pipeline(parser, args)
+        verified, digest = read_archived_report(
+            planned, flags, expected_sha256=args.sha256
+        )
+        summary = verified.summary()
+        profiles = load_profiles(args.writer_profiles)
+        if len(profiles) != 1:
+            raise SuiteError("expected exactly one dedicated writer profile")
+        name, profile = next(iter(profiles.items()))
+        scope = f"{profile['database']}.{profile['schema']}"
+        if (
+            name in flags
+            or not LABEL.fullmatch(name)
+            or profile["user_type"] != "SERVICE"
+            or not ACCOUNT.fullmatch(profile["account"])
+            or profile["role"].strip().upper() in ADMIN_ROLES
+            or not RESULT_SCOPE.fullmatch(scope)
+        ):
+            raise SuiteError("invalid dedicated writer profile or results schema")
+        tag = (
+            args.query_tag
+            if args.query_tag is not None
+            else f"baremon-access-regression-store:{planned.run_id}:{planned.attempt}"
+        )
+        if (
+            not QUERY_TAG.fullmatch(tag)
+            or len(tag) + len(name) + 1 > MAX_QUERY_TAG_LENGTH
+        ):
+            raise SuiteError("invalid writer query tag prefix")
+        connections = validate_named_connections(profiles, {name}, args.connections)
+    except SuiteError as error:
+        print(f"ERROR store — {error}", file=sys.stderr)
+        return 2
+    except (OSError, RuntimeError, ValueError, yaml.YAMLError):
+        print(
+            "ERROR store — could not validate the report or writer configuration",
+            file=sys.stderr,
+        )
+        return 2
+    except KeyboardInterrupt:
+        print("ERROR store interrupted", file=sys.stderr)
+        return 2
+
+    previous_logging = logging.root.manager.disable
+    logging.disable(logging.CRITICAL)
+    phase = "writer connection"
+    try:
+        with closing(
+            connect_profile(
+                name, profile, connections, tag, paramstyle="qmark", autocommit=True
+            )
+        ) as connection:
+            phase = "writer session context"
+            with closing(connection.cursor()) as cursor:
+                verify_context(cursor, profile)
+                phase = "report import"
+                store_report(cursor, scope, summary)
+                phase = "writer cleanup"
+    except (Exception, KeyboardInterrupt):
+        print(f"ERROR store — {phase}", file=sys.stderr)
+        return 2
+    finally:
+        logging.disable(previous_logging)
+    print(
+        json.dumps(
+            {
+                "run_id": summary["run_id"],
+                "attempt": summary["attempt"],
+                "status": summary["status"],
+                "report_sha256": digest,
+                "stored": True,
+            },
+            sort_keys=True,
+        )
+    )
+    return EXIT_CODES.get(summary["status"], 2)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="baremon-access-regression")
     parser.add_argument(
@@ -253,6 +457,38 @@ def main(argv: list[str] | None = None) -> int:
     diff.add_argument("baseline", type=Path, help="baseline JSON report")
     diff.add_argument("candidate", type=Path, help="candidate JSON report")
     diff.add_argument("--format", choices=("text", "json"), default="text")
+    merge = commands.add_parser(
+        "merge", help="assemble sanitized profile reports locally"
+    )
+    add_pipeline_arguments(merge)
+    merge.add_argument(
+        "--artifact",
+        action="append",
+        default=[],
+        metavar="PROFILE=DIRECTORY",
+        help="profile report and exit-status directory (repeatable)",
+    )
+    store = commands.add_parser(
+        "store", help="validate and import an assembled sanitized report"
+    )
+    add_pipeline_arguments(store)
+    store.add_argument(
+        "--sha256", required=True, help="SHA-256 emitted by the trusted merge job"
+    )
+    store.add_argument(
+        "--writer-profiles",
+        type=Path,
+        required=True,
+        help="TOML file with exactly one dedicated writer profile",
+    )
+    store.add_argument(
+        "--connections",
+        type=Path,
+        help="separately configured named Snowflake connection file",
+    )
+    store.add_argument(
+        "--query-tag", help="prefix for the verified writer session query tag"
+    )
     args = parser.parse_args(argv)
 
     if args.command == "test":
@@ -271,4 +507,8 @@ def main(argv: list[str] | None = None) -> int:
         return validate_configuration(args)
     if args.command == "diff":
         return diff_reports(args)
+    if args.command == "merge":
+        return merge_reports(merge, args)
+    if args.command == "store":
+        return store_assembled_report(store, args)
     return check_profiles(args.path)
