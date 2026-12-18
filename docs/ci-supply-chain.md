@@ -145,9 +145,10 @@ security rules, with local exemptions for three invariant assertions and the
 custom YAML loader, which derives from `SafeLoader` and checks duplicate keys.
 Review changes to the exemptions alongside the affected behavior.
 
-Mypy runs with `strict = true`. The optional Snowflake connector is absent
-from public CI, so the existing import override and a typed protocol boundary
-account for its unavailable type information. JSON mappings stay explicitly
+Mypy runs with `strict = true` in the base quality matrix. The optional
+Snowflake connector is absent from those jobs, so the existing import override
+and typed protocol boundary account for its unavailable type information.
+The connector compatibility jobs separately install and import each endpoint. JSON mappings stay explicitly
 dynamic at the parsing boundary, before runtime validation constructs typed
 summaries. The five previous strict-type findings have been resolved.
 

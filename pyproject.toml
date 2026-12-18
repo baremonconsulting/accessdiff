@@ -84,7 +84,7 @@ files = ["src/baremon_access_regression"]
 strict = true
 
 [[tool.mypy.overrides]]
-# The connector is optional and is absent from public CI.
+# The optional connector is absent from the base quality jobs that run mypy.
 module = ["snowflake", "snowflake.connector.*"]
 ignore_missing_imports = true
 
