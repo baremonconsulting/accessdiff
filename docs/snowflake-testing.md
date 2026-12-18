@@ -2,7 +2,8 @@
 
 This guide follows the development checkout on `main`. For the released
 v0.1.0 CLI, use the [v0.1.0 guide](https://github.com/baremonconsulting/baremon-access-regression/blob/v0.1.0/docs/snowflake-testing.md).
-Install from the checkout that corresponds to your intended version.
+Install from the checkout that corresponds to your intended version and use the
+matching [supported environment](../README.md#supported-environments).
 
 Use the isolated [manual reference fixture](../examples/reference/README.md)
 for this example. Install from the repository root. Add the `snowflake`
@@ -97,8 +98,11 @@ baremon-access-regression test examples/reference/expectations-v2.yaml \
   --report "$private_dir/run-001.json"
 ```
 
-Use a new report filename on each invocation. For GitHub Actions workload
-identity federation, omit `--connections` in the configured runner. Each
+On each invocation, use a new report filename in an existing writable directory
+on a filesystem that supports hard links. See the
+[report filesystem requirements](run-report-v1.md#report-output-filesystem).
+For GitHub Actions workload identity federation, omit `--connections` in the
+configured runner. Each
 [upstream trusted workflow](trusted-snowflake-ci.md) runs its profile with a
 separate identity. The [automated lab](../examples/lab/README.md) has its own
 parameterized fixture and configuration. It uses `SNOWFLAKE_REGRESSION_LAB_CONFIG`.
@@ -370,6 +374,8 @@ connection details, runtime versions, run IDs and revision labels.
 
 The command writes a new XML file atomically and leaves both the input JSON and
 any existing output file intact. It rejects internal or invalid JSON reports.
+Use an existing writable output directory on a filesystem that supports hard
+links. See [report output requirements](run-report-v1.md#report-output-filesystem).
 
 | Exit status | Outcome |
 | --- | --- |
@@ -456,5 +462,6 @@ session. It returns a sanitized outcome and accepts a control profile for
 ambiguous access errors.
 
 Use `baremon_access_regression.compare.read_report` and `baremon_access_regression.compare.compare_runs` for
-offline comparison. The comparison module uses the standard library and runs
-from source on Python 3.11 and 3.12.
+offline comparison. The comparison module uses the standard library and the
+main source checkout is tested on Python 3.11, 3.12 and 3.13 in the offline
+viewer matrix. Installing the full CLI package requires Python 3.12 or newer.

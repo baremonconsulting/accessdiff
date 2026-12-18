@@ -34,12 +34,19 @@ permissions:
 
 jobs:
   compare:
-    name: Python ${{ matrix.python-version }}
-    runs-on: ubuntu-24.04
+    name: Python ${{ matrix.python-version }}${{ matrix.job-suffix }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
+        runner: [ubuntu-24.04, macos-15]
+        python-version: ["3.11", "3.12", "3.13"]
+        include:
+          - runner: ubuntu-24.04
+            job-suffix: ""
+          - runner: macos-15
+            job-suffix: " (macOS arm64)"
     env:
       PYTHONPATH: src:tests
       STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"

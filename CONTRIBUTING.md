@@ -5,8 +5,11 @@ For security reports, use the [private reporting instructions](SECURITY.md).
 
 ## Develop locally
 
-Public CI checks Python 3.12 and 3.13 with bundled synthetic fixtures.
+Public CI checks CPython 3.12 and 3.13 on Ubuntu 24.04 x64 and macOS 15 arm64
+with bundled synthetic fixtures. Use one of those platforms with a POSIX shell.
 From the repository root, create a virtual environment using either version.
+See the [supported environments](README.md#supported-environments) for the
+release and development boundaries.
 
 ```bash
 python3.12 -m venv .venv
@@ -33,7 +36,8 @@ Use the command in the quality requirements file to regenerate its lock
 when changing tooling dependencies.
 
 For changes to the report comparison or demo, follow the
-[offline Streamlit instructions](examples/streamlit/README.md). Live
+[offline Streamlit instructions](examples/streamlit/README.md), which use a
+source checkout on CPython 3.11, 3.12 or 3.13. Live
 Snowflake validation is run on approved revisions by maintainers. Use
 synthetic inputs in public tests and examples.
 

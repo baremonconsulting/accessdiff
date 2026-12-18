@@ -7,6 +7,7 @@ import shutil
 import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from errno import EOPNOTSUPP
 from datetime import date, datetime, time
 from decimal import Decimal
 from importlib.metadata import version as installed_version
@@ -325,6 +326,26 @@ class SuiteCommandTests(unittest.TestCase):
                     reference["run_id"] = run_id
                     reference["tool"]["version"] = expected_tool_version
                     self.assertEqual(report, reference)
+
+    def test_report_hard_link_failure_stops_before_connection(self):
+        report = self.directory / "report.json"
+        prior = self.directory / "prior-evidence.json"
+        prior.write_bytes(b"retained synthetic evidence")
+        before = set(self.directory.iterdir())
+        with patch(
+            "baremon_access_regression.report.os.link",
+            side_effect=OSError(EOPNOTSUPP, "hard links unsupported"),
+        ) as link:
+            self.assertEqual(
+                self.invoke("--report", str(report)),
+                (2, "ERROR report — use a new writable report path\n"),
+            )
+        link.assert_called_once()
+        self.connect.assert_not_called()
+        self.token_request.assert_not_called()
+        self.assertFalse(report.exists())
+        self.assertEqual(prior.read_bytes(), b"retained synthetic evidence")
+        self.assertEqual(set(self.directory.iterdir()), before)
 
     def test_attempt_outside_storage_range_is_rejected_before_writing(self):
         path = self.directory / "report.json"
@@ -786,11 +807,13 @@ class SuiteCommandTests(unittest.TestCase):
         connections.write_text(
             '[a_agent]\nauthenticator = "SNOWFLAKE_JWT"\n', encoding="utf-8"
         )
+        connection_alias = self.directory / "connections-alias.toml"
+        connection_alias.symlink_to(connections.name)
         status, output = self.invoke(
             "--profile",
             "a_agent",
             "--connections",
-            str(connections),
+            str(connection_alias),
             "--query-tag",
             "ACD5:123:1:baseline",
         )
@@ -800,7 +823,7 @@ class SuiteCommandTests(unittest.TestCase):
         self.connect.assert_called_once()
         settings = self.connect.call_args.kwargs
         self.assertEqual(settings["connection_name"], "a_agent")
-        self.assertEqual(settings["connections_file_path"], str(connections))
+        self.assertEqual(settings["connections_file_path"], str(connections.resolve()))
         self.assertEqual(settings["user"], IDENTITIES["a_agent"])
         self.assertEqual(settings["role"], PROFILE["role"])
         self.assertEqual(

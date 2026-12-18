@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Qualify the CLI and offline viewer on macOS arm64 as well as Linux x64,
+  add Python 3.13 offline viewer checks, and document platform and report
+  filesystem requirements.
 - Clarify the scope of PASS, the profile's expected agent flag, synthetic
   expectations, declared comparison revisions and trusted-query boundaries.
 - Identify development builds with a development version and direct released

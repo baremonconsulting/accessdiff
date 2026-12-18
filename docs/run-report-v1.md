@@ -90,6 +90,28 @@ selected profiles, check that metadata and planned tests agree and that
 all required profiles returned their reports, then recompute overall
 completion and status.
 
+## Report output filesystem
+
+Use a new report path inside an existing writable directory on a filesystem
+that supports hard links within that directory and atomic replacement for
+checkpoints. The writer reserves a new JSON report by linking a complete
+temporary file to the destination. Subsequent checkpoints replace that run's
+own report atomically. This preserves existing evidence at a destination that
+was already occupied when the run started.
+
+If the filesystem rejects the initial hard link, the CLI returns exit status
+2 and reports `ERROR report — use a new writable report path`. The `test`
+command stops before opening a Snowflake connection. The writer leaves existing
+files intact and attempts to remove its temporary file. Choose an output
+directory on a supported filesystem for the next run. The development `merge`
+command uses the same JSON writer. The development `junit` command also requires
+hard links for exclusive XML creation and returns 2 if it cannot create the
+new output. Its source report is preserved.
+
+Public tests exercise normal report writes and simulate a filesystem rejecting
+hard links. The latter case verifies the fixed error path, preservation of
+existing evidence and removal of the temporary file.
+
 ## Data boundary
 
 Default reports have `visibility: "sanitized"` and all `query_id` fields
