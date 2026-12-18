@@ -10,7 +10,9 @@ revision and use the matching
 
 Use the isolated [manual reference fixture](../examples/reference/README.md)
 for this example. Install from the repository root. Add the `snowflake`
-extra to run tests in Snowflake.
+extra to run tests in Snowflake. The
+[dependency matrix](ci-supply-chain.md#dependency-range-policy) records
+the supported metadata bounds and the exact protected live CI combination.
 
 ```bash
 python -m pip install '.[snowflake]'

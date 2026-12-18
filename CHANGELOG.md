@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Declare bounded runtime dependency ranges, qualify their endpoints in
+  hash-locked CI and document installation with current Snowflake tools.
 - Complete distribution metadata and document GitHub Releases as the
   default channel, with checksum-verified wheel installation.
 - Add repository community guidance, a private security reporting link,

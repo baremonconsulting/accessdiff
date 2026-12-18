@@ -1,6 +1,6 @@
 # CI dependency integrity and maintenance
 
-The repository installs Python dependencies from version-pinned requirements
+CI installs Python dependencies from version-pinned requirements
 with SHA-256 hashes and requires binary wheels. Build dependencies are
 installed from those locks before building the checked-out project with
 `--no-index --no-build-isolation --check-build-dependencies --no-deps`.
@@ -10,8 +10,10 @@ External GitHub Actions use full commit SHAs.
 
 | Installation | Dependency locks and integrity checks | Qualified environment |
 | --- | --- | --- |
-| Public CLI checks and release build | `tests/requirements-reference.txt` and `tests/requirements-quality.txt` (includes the build backend) | CLI: CPython 3.12/3.13 on Ubuntu x64 and macOS arm64; release build: CPython 3.12 on Ubuntu x64 |
-| Fresh wheel and source-distribution checks | Reference lock, build lock for the source distribution, verified local wheelhouse | Public CLI matrix |
+| Public CLI checks | `tests/requirements-reference-{min,max}.txt` and `tests/requirements-quality.txt` (includes the build backend) | CPython 3.12/3.13 on Ubuntu x64 and macOS arm64 |
+| Fresh wheel and source-distribution checks | Selected reference endpoint lock, build lock for the source distribution, verified local wheelhouse | Public CLI matrix |
+| Offline connector compatibility | `tests/requirements-connector-{min,max}.txt` and quality lock | CPython 3.12 on Ubuntu x64 |
+| Release build | `tests/requirements-reference.txt` and quality lock | CPython 3.12 on Ubuntu x64 |
 | Trusted smoke, reference checks and lab | Reference and build locks, plus `tests/requirements-snowflake.txt` for connector jobs | CPython 3.12 on Ubuntu x64 |
 | Historical custom-expectation validation | Reference and connector locks at the immutable v0.1.0 commit, plus the backend entry from that commit's quality lock | CPython 3.12 on Ubuntu x64 |
 | Reusable setup Action and release readback | SHA-256 verification of the released wheel, reference lock, connector lock when requested by the setup Action | CPython 3.12 on Ubuntu x64 |
@@ -22,6 +24,53 @@ The protected installation steps remove the OIDC request environment
 variables before dependency installation. Snowflake profile secrets are
 provided to the subsequent execution steps. The managed warehouse Streamlit
 environment uses its own package manifest and runtime qualification.
+
+## Dependency range policy
+
+The development package declares PyYAML `>=6.0.2,<=6.0.5` and the optional
+Snowflake Connector for Python `>=4.8.1,<=5.4.0`. The lower bounds accommodate
+the current Snowflake CLI requirements. The upper bounds are the latest
+versions qualified in this change. The inclusive bounds describe the
+resolver's allowed interval. CI qualifies the endpoint combinations with
+hash-locked wheels. Expand the bounds and regenerate the endpoint locks in a
+reviewed change before qualifying a new version.
+
+| Qualification | Python and host | PyYAML | Snowflake Connector |
+| --- | --- | --- | --- |
+| Public CLI lower endpoint | CPython 3.12/3.13, Ubuntu x64 and macOS arm64 | 6.0.2 | Optional connector absent |
+| Public CLI upper endpoint | CPython 3.12/3.13, Ubuntu x64 and macOS arm64 | 6.0.5 | Optional connector absent |
+| Offline connector lower endpoint | CPython 3.12, Ubuntu x64 | 6.0.2 | 4.8.1 |
+| Offline connector upper endpoint | CPython 3.12, Ubuntu x64 | 6.0.5 | 5.4.0 |
+| Protected live and release reference | CPython 3.12, Ubuntu x64 | 6.0.4 | 5.3.0 in connector jobs |
+
+The connector endpoint jobs compare installed dependency versions with the
+declared bounds, verify connector import and dependency consistency, and run
+the bundled offline tests. The
+protected live workflow retains its exact reference and connector locks.
+Historical live qualification recorded Python 3.12.16, connector 5.3.0 and
+Snowflake service version 10.44.101 in the
+[v0.1.0 release evidence](https://github.com/baremonconsulting/baremon-access-regression/releases/tag/v0.1.0).
+The offline endpoint qualification and the historical live evidence have
+their documented scopes.
+
+The `test` extra remains a compatibility alias for `snowflake` from v0.1.0.
+Install the developer test tools from the quality lock.
+
+### Installation with other Snowflake tools
+
+Compatibility was evaluated on CPython 3.12.16, Linux x64, using the public
+package index. The former exact runtime pins conflict with Snowflake CLI
+3.36.0, which requires PyYAML 6.0.2 and connector 4.8.1.
+
+| Installed together with the connector extra | PyYAML | Connector | protobuf | Result |
+| --- | --- | --- | --- | --- | --- |
+| dbt-snowflake 1.12.6 | 6.0.5 | 5.4.0 | 6.33.6 | Separate environment, dependency check passed |
+| Snowflake CLI 3.36.0 | 6.0.2 | 4.8.1 | 5.29.6 | Separate environment, dependency check passed |
+| Both tools at those versions | N/A | N/A | N/A | Resolver conflict: dbt-adapters requires protobuf >=6,<7 and Snowflake CLI requires protobuf >=5.29.6,<6 |
+
+The co-installation checks verify dependency resolution, package installation,
+the CLI version and connector import in fresh environments. Use separate
+environments for those two tool versions.
 
 ## Update dependencies
 
@@ -36,14 +85,17 @@ its transitive changes, wheel hashes and full Action commit SHAs. Regenerate
 the affected locks for their documented platforms and Python range before
 accepting the change through the normal reviewed PR process.
 
-The build, quality, Snowflake CLI and Streamlit requirements include direct
-input files and the regeneration command in each generated lock's header.
+The build, quality, base and connector endpoint, Snowflake CLI and Streamlit
+requirements include direct input files and the regeneration command in
+each generated lock's header.
 Use uv 0.13.14 and the public package index, from the repository root.
 Keep the build backend version in `pyproject.toml`, the build input and both
-build and quality locks aligned. Update the base and optional connector pins
-in `pyproject.toml` together with their reference and connector locks. Resolve
-the reference lock for the CLI matrix and the connector lock for the
-protected Linux CPython 3.12 environment. Retain the SHA-256 hashes of the
+build and quality locks aligned. Update the metadata bounds in
+`pyproject.toml`, the affected endpoint inputs and their generated locks
+together. Resolve base endpoint locks universally for the CLI matrix and
+offline connector endpoint locks for Linux CPython 3.12 using the quality
+lock as constraints. Keep the release reference and protected connector
+pins within the declared metadata bounds. Retain the SHA-256 hashes of the
 compatible wheels for each supported target. Re-run the public matrix and
 the corresponding protected installation checks in clean environments after
 regenerating locks. Qualify deployment changes in the approved environment
@@ -94,9 +146,10 @@ security rules, with local exemptions for three invariant assertions and the
 custom YAML loader, which derives from `SafeLoader` and checks duplicate keys.
 Review changes to the exemptions alongside the affected behavior.
 
-Mypy runs with `strict = true`. The optional Snowflake connector is absent
-from public CI, so the existing import override and a typed protocol boundary
-account for its unavailable type information. JSON mappings stay explicitly
+Mypy runs with `strict = true` in the base quality matrix. The optional
+Snowflake connector is absent from those jobs, so the existing import override
+and typed protocol boundary account for its unavailable type information.
+The connector compatibility jobs separately install and import each endpoint. JSON mappings stay explicitly
 dynamic at the parsing boundary, before runtime validation constructs typed
 summaries. The five previous strict-type findings have been resolved.
 

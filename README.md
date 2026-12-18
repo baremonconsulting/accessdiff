@@ -31,6 +31,14 @@ Intel macOS, Linux arm64 and newer Python versions are outside the qualified
 matrix. The local instructions use a POSIX shell. Live Snowflake checks have
 separate evidence and use the Linux x64 workflow target above.
 
+The development package metadata supports PyYAML `>=6.0.2,<=6.0.5` and
+the optional Snowflake Connector for Python `>=4.8.1,<=5.4.0`. Public CI
+qualifies hash-locked lower and upper endpoints. The protected live
+workflow uses PyYAML 6.0.4 and connector 5.3.0. The v0.1.0 release has its
+own version-specific dependency metadata. The
+[tested dependency matrix](docs/ci-supply-chain.md#dependency-range-policy)
+records the offline, live and tool-installation combinations.
+
 New JSON reports and the development JUnit XML export require an existing
 writable output directory on a filesystem that supports hard links. JSON report
 checkpoints also require atomic replacement. A filesystem that rejects the initial

@@ -136,7 +136,7 @@ In a dedicated test schema, have its owner create the small
 [synthetic items table](../examples/quickstart/setup.sql). Give an existing
 low-privilege test identity `USAGE` on that database and schema and `SELECT`
 on the table. Use a separate named connection for that identity. Install the
-pinned connector with `python -m pip install '.[snowflake]'` and configure
+connector extra with `python -m pip install '.[snowflake]'` and configure
 the private profile and connection files as in the
 [CLI guide](snowflake-testing.md#test-a-snowflake-access-suite).
 
