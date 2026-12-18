@@ -94,8 +94,9 @@ Each profile writes a [versioned report](run-report-v1.md) and a process
 exit status. Collection, archival and assembly continue after an individual
 test failure. The reference checks and automated lab use `baremon_access_regression.report_assembly` to
 check run identity, revision, attempt, manifest and verified profile context.
-The final JSON artifact and the Actions summary show available tests,
-diagnostics and missing profile reports. A missing profile retains its planned
+The development checkout also exposes [standalone merge and store commands](snowflake-testing.md#assemble-and-store-reports-from-separate-ci-jobs)
+for trusted CI in other repositories. The final JSON artifact and the Actions
+summary show available tests, diagnostics and missing profile reports. A missing profile retains its planned
 tests as `NOT_RUN` and sets the assembled run to `INCOMPLETE`.
 
 The final job saves the assembled report even when its outcome is `FAIL`,
@@ -143,6 +144,7 @@ python -m pip install --only-binary=:all: --require-hashes \
   -r tests/requirements-reference.txt -r tests/requirements-quality.txt
 python -m pip install --no-build-isolation --no-deps .
 python -m unittest discover -s tests -p test_report_pipeline.py -v
+python -m unittest discover -s tests -p test_report_commands.py -v
 python -m unittest discover -s tests -p test_reference_ci.py -v
 python -m unittest discover -s tests -p test_lab_lifecycle.py -v
 ```

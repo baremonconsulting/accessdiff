@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Assemble independently collected profile reports with `merge` and import
+  verified sanitized V1 or V2 reports with `store`, preserving report outcomes
+  and a SHA-256 receipt across trusted CI jobs.
+
 ## 0.1.0
 
 - Provide a clean-checkout quickstart and verified release artifacts for

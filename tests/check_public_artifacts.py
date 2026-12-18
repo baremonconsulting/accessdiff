@@ -119,6 +119,7 @@ def check_distributions(directory: Path) -> tuple[Path, Path, str]:
             "tests/test_diff_command.py",
             "tests/test_acd10_streamlit_deployment.py",
             "tests/test_report_pipeline.py",
+            "tests/test_report_commands.py",
             *(
                 path.relative_to(ROOT).as_posix()
                 for path in sorted(REPORT_EXAMPLES.rglob("*.json"))
@@ -192,6 +193,10 @@ def check_installed_cli(artifact: Path, wheelhouse: Path, version: str) -> None:
             [cli, *validate],
             [python, "-m", "baremon_access_regression", *validate],
             [cli, "test", "--help"],
+            [cli, "merge", "--help"],
+            [cli, "store", "--help"],
+            [python, "-m", "baremon_access_regression", "merge", "--help"],
+            [python, "-m", "baremon_access_regression", "store", "--help"],
             [python, "-c", INSTALLED_IMPORT_CHECK],
             *(
                 [

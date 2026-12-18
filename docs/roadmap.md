@@ -28,9 +28,9 @@ See [changes on the development branch](../CHANGELOG.md).
 
 ## After v0.1.0
 
-Later work may include standalone report assembly and storage commands,
-additional CI integrations, aggregate expectations, JUnit output, and scheduled
-live checks. A coverage study with an external team will inform priorities.
+The development checkout includes standalone report assembly and storage
+commands for trusted CI. Later work may include additional CI integrations,
+aggregate expectations, JUnit output, and scheduled live checks. A coverage study with an external team will inform priorities.
 Testing queries actually executed by a Cortex Agent has its own acceptance
 criteria.
 

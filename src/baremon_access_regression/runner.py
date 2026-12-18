@@ -122,6 +122,14 @@ def validate_run(
                 "a control needs the same account, database and schema and a distinct identity"
             )
 
+    connections_file = validate_named_connections(profiles, names, connections_file)
+    return RunPlan(cases, profiles, connections_file, tag_prefix)
+
+
+def validate_named_connections(
+    profiles: Profiles, names: set[str], connections_file: Path | None
+) -> Path | None:
+    """Check that named connection overrides match their selected profiles."""
     if connections_file is not None:
         connections_file = connections_file.resolve()
         connections = tomllib.loads(connections_file.read_text(encoding="utf-8"))
@@ -137,8 +145,7 @@ def validate_run(
                 raise SuiteError(
                     "named Snowflake connection fields must match the test profile"
                 )
-
-    return RunPlan(cases, profiles, connections_file, tag_prefix)
+    return connections_file
 
 
 ERROR_MESSAGES = {
