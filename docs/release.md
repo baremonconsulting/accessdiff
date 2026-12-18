@@ -38,6 +38,10 @@ OIDC permission in their own deployment environments and take the prepared
 files from a completed build. TestPyPI dependency installation uses the
 pinned project dependencies from the normal package index.
 
+The [release provenance decision](ci-supply-chain.md#release-provenance-decision)
+sets the attestation and verification requirements for the next release
+qualification.
+
 ## Publish the same files
 
 After the candidate is verified and production publication is approved,

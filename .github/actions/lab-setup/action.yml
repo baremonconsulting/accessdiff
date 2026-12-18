@@ -16,10 +16,10 @@ runs:
         INCLUDE_CONNECTOR: ${{ inputs.connector }}
       run: |
         test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-        requirements=(-r tests/requirements-reference.txt)
+        requirements=(-r tests/requirements-reference.txt -r tests/requirements-build.txt)
         if [[ "$INCLUDE_CONNECTOR" == "true" ]]; then
           requirements+=(-r tests/requirements-snowflake.txt)
         fi
         unset ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN
-        python -m pip install --no-deps .
         python -m pip install --only-binary=:all: --require-hashes "${requirements[@]}"
+        python -m pip install --no-index --no-build-isolation --check-build-dependencies --no-deps .

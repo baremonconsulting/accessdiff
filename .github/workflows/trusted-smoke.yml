@@ -42,7 +42,8 @@ jobs:
           test "$revision" = "$GITHUB_SHA"
           printf 'Checked out revision: %s\n' "$revision"
           python --version
-          python -m pip install --no-deps .
-          python -m pip install --only-binary=:all: --require-hashes -r tests/requirements-reference.txt
+          python -m pip install --only-binary=:all: --require-hashes \
+            -r tests/requirements-reference.txt -r tests/requirements-build.txt
+          python -m pip install --no-index --no-build-isolation --check-build-dependencies --no-deps .
           python -m unittest discover -s tests -v
           baremon-access-regression check-profiles examples/profiles.toml

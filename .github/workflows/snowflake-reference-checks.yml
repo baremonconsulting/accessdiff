@@ -91,9 +91,10 @@ jobs:
             examples/reference/controlled-regression-v1.yaml \
             examples/reference/sql/data-v1.sql examples/reference/sql/policies/*.sql
           env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
-            python -m pip install --no-deps .
+            python -m pip install --only-binary=:all: --require-hashes \
+            -r tests/requirements-snowflake.txt -r tests/requirements-reference.txt -r tests/requirements-build.txt
           env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
-            python -m pip install --only-binary=:all: --require-hashes -r tests/requirements-snowflake.txt -r tests/requirements-reference.txt
+            python -m pip install --no-index --no-build-isolation --check-build-dependencies --no-deps .
       - name: Collect a sanitized result
         env:
           PROFILE: ${{ matrix.profile }}
@@ -138,8 +139,9 @@ jobs:
       - name: Check source identity and install the assembler
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          python -m pip install --no-deps .
-          python -m pip install --only-binary=:all: --require-hashes -r tests/requirements-reference.txt
+          python -m pip install --only-binary=:all: --require-hashes \
+            -r tests/requirements-reference.txt -r tests/requirements-build.txt
+          python -m pip install --no-index --no-build-isolation --check-build-dependencies --no-deps .
       - name: Download the available reports for this attempt
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
@@ -186,9 +188,10 @@ jobs:
             examples/reference/controlled-regression-v1.yaml \
             examples/reference/sql/data-v1.sql examples/reference/sql/policies/*.sql
           env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
-            python -m pip install --no-deps .
+            python -m pip install --only-binary=:all: --require-hashes \
+            -r tests/requirements-snowflake.txt -r tests/requirements-reference.txt -r tests/requirements-build.txt
           env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
-            python -m pip install --only-binary=:all: --require-hashes -r tests/requirements-snowflake.txt -r tests/requirements-reference.txt
+            python -m pip install --no-index --no-build-isolation --check-build-dependencies --no-deps .
       - name: Download the assembled report for this attempt
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

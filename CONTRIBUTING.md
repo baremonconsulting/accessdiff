@@ -16,7 +16,7 @@ python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install --only-binary=:all: --require-hashes \
   -r tests/requirements-reference.txt -r tests/requirements-quality.txt
-python -m pip install --no-index --no-build-isolation --no-deps .
+python -m pip install --no-index --no-build-isolation --check-build-dependencies --no-deps .
 python -m ruff format --check
 python -m ruff check
 python -m mypy
@@ -32,8 +32,8 @@ The coverage gate includes branches and starts at 85.80%, based on 85.81%
 measured on both Python versions. The distribution check installs the wheel
 and source archive in separate fresh environments, exercises the CLI with
 synthetic sessions, and verifies the bundled reports against the V1 schema.
-Use the command in the quality requirements file to regenerate its lock
-when changing tooling dependencies.
+Follow the [CI dependency maintenance guide](docs/ci-supply-chain.md) when
+updating lock files or Actions.
 
 For changes to the report comparison or demo, follow the
 [offline Streamlit instructions](examples/streamlit/README.md), which use a

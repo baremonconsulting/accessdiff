@@ -45,7 +45,8 @@ jobs:
         run: |
           python -m venv "$RUNNER_TEMP/acd10-snow"
           env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
-            "$RUNNER_TEMP/acd10-snow/bin/python" -m pip install snowflake-cli==3.34.0
+            "$RUNNER_TEMP/acd10-snow/bin/python" -m pip install --only-binary=:all: --require-hashes \
+            -r tests/requirements-snowflake-cli.txt
       - name: Run the Streamlit operation
         env:
           ACD10_SNOWFLAKE_DEPLOY_PROFILE: ${{ secrets.ACD10_SNOWFLAKE_DEPLOY_PROFILE }}

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Require hash-locked dependencies for all workflow installation paths,
+  add weekly Dependabot update proposals, and record release provenance
+  and quality-check decisions.
 - Qualify the CLI and offline viewer on macOS arm64 as well as Linux x64,
   add Python 3.13 offline viewer checks, and document platform and report
   filesystem requirements.
