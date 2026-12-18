@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add repository community guidance, a private security reporting link,
+  maintainer ownership and copyright notices in the distributions.
 - Require hash-locked dependencies for all workflow installation paths,
   add weekly Dependabot update proposals, and record release provenance
   and quality-check decisions.
