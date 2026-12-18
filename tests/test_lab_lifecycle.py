@@ -446,20 +446,33 @@ class LabLifecycleTests(unittest.TestCase):
             with self.assertRaisesRegex(LabError, "archived result readback"):
                 run.cleanup_foreign(self.invocation, proof)
 
-    def test_standalone_store_replay_rejects_an_unrelated_receipt(self):
+    def test_standalone_store_replay_rejects_unrelated_or_wrongly_typed_receipts(self):
         with tempfile.TemporaryDirectory() as work:
             phase, directory = self.phase_evidence("baseline", Path(work))
             archived = run.checked_report(phase, directory)
-            result = subprocess.CompletedProcess(
-                [], 0, json.dumps({"stored": True, "report_sha256": "0" * 64}), ""
-            )
-            with (
-                patch.object(run.subprocess, "run", return_value=result),
-                self.assertRaisesRegex(LabError, "receipt does not match"),
+            valid = {
+                "run_id": archived.report["run_id"],
+                "attempt": archived.report["attempt"],
+                "status": archived.report["status"],
+                "report_sha256": archived.sha256,
+                "stored": True,
+            }
+            for change in (
+                {"report_sha256": "0" * 64},
+                {"attempt": True},
+                {"stored": 1},
             ):
-                run.replay_with_cli(
-                    phase, self.config, directory / run.REPORT_NAME, archived
-                )
+                with self.subTest(change=change):
+                    result = subprocess.CompletedProcess(
+                        [], 0, json.dumps({**valid, **change}), ""
+                    )
+                    with (
+                        patch.object(run.subprocess, "run", return_value=result),
+                        self.assertRaisesRegex(LabError, "receipt does not match"),
+                    ):
+                        run.replay_with_cli(
+                            phase, self.config, directory / run.REPORT_NAME, archived
+                        )
 
     def test_the_same_report_diagnostic_does_not_prove_a_wrong_row_loss(self):
         with tempfile.TemporaryDirectory() as work:

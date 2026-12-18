@@ -700,6 +700,9 @@ def replay_with_cli(phase, config, path, archived):
         ) from None
     require(
         completed.returncode == EXIT_CODES.get(archived.report["status"], 2)
+        and isinstance(receipt, dict)
+        and type(receipt.get("attempt")) is int
+        and receipt.get("stored") is True
         and receipt
         == {
             "run_id": expected.run_id,
