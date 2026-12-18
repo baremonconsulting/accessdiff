@@ -106,6 +106,7 @@ def check_distributions(directory: Path) -> tuple[Path, Path, str]:
             "tests/requirements-snowflake.txt",
             "tests/requirements-snowflake-cli.in",
             "tests/requirements-snowflake-cli.txt",
+            "examples/streamlit/.python-version",
             "examples/streamlit/requirements.in",
             "examples/streamlit/requirements.txt",
             "docs/migration.md",

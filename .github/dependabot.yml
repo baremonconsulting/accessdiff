@@ -6,10 +6,14 @@ updates:
       - "/.github/actions/lab-setup"
     schedule:
       interval: weekly
+  # Root updates can coordinate project metadata and the test locks.
   - package-ecosystem: pip
-    directories:
-      - "/"
-      - "/tests"
-      - "/examples/streamlit"
+    directory: "/"
+    exclude-paths:
+      - "examples/streamlit/**"
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: "/examples/streamlit"
     schedule:
       interval: weekly
