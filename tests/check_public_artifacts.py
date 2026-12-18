@@ -36,7 +36,9 @@ assert importlib.resources.files("baremon_access_regression").joinpath("py.typed
 """
 
 
-def check_metadata(body: bytes, license_body: bytes, project: dict) -> None:
+def check_metadata(
+    body: bytes, license_bodies: dict[str, bytes], project: dict
+) -> None:
     metadata = BytesParser().parsebytes(body)
     expected = {
         "Name": project["name"],
@@ -49,10 +51,11 @@ def check_metadata(body: bytes, license_body: bytes, project: dict) -> None:
             raise ValueError(
                 f"Distribution metadata differs from pyproject.toml: {field}"
             )
-    if "LICENSE" not in metadata.get_all("License-File", []):
-        raise ValueError("Distribution metadata does not declare LICENSE")
-    if license_body != (ROOT / "LICENSE").read_bytes():
-        raise ValueError("Distribution license differs from the repository license")
+    if set(metadata.get_all("License-File", [])) != set(project["license-files"]):
+        raise ValueError("Distribution metadata does not declare the license files")
+    for name in project["license-files"]:
+        if license_bodies[name] != (ROOT / name).read_bytes():
+            raise ValueError(f"Distribution {name} differs from the repository file")
     extras = project["optional-dependencies"]
     expected_requirements = {
         Requirement(requirement) for requirement in project["dependencies"]
@@ -84,8 +87,11 @@ def check_distributions(directory: Path) -> tuple[Path, Path, str]:
         (metadata_path,) = [
             path for path in archive.namelist() if path.endswith(".dist-info/METADATA")
         ]
-        license_path = metadata_path.removesuffix("METADATA") + "licenses/LICENSE"
-        check_metadata(archive.read(metadata_path), archive.read(license_path), project)
+        license_dir = metadata_path.removesuffix("METADATA") + "licenses/"
+        license_bodies = {
+            name: archive.read(license_dir + name) for name in project["license-files"]
+        }
+        check_metadata(archive.read(metadata_path), license_bodies, project)
         archive.getinfo("baremon_access_regression/py.typed")
 
     with tarfile.open(sdist) as archive:
@@ -144,13 +150,16 @@ def check_distributions(directory: Path) -> tuple[Path, Path, str]:
                     raise ValueError(
                         f"{name} in the source distribution differs from the checkout"
                     )
-        with (
-            archive.extractfile(f"{directory_name}/PKG-INFO") as metadata,
-            archive.extractfile(f"{directory_name}/LICENSE") as license_file,
-        ):
-            check_metadata(metadata.read(), license_file.read(), project)
+        license_bodies = {}
+        for name in project["license-files"]:
+            with archive.extractfile(f"{directory_name}/{name}") as license_file:
+                license_bodies[name] = license_file.read()
+        with archive.extractfile(f"{directory_name}/PKG-INFO") as metadata:
+            check_metadata(metadata.read(), license_bodies, project)
 
-    print(f"Verified metadata, license and types in {wheel.name} and {sdist.name}")
+    print(
+        f"Verified metadata, license files and types in {wheel.name} and {sdist.name}"
+    )
     return wheel, sdist, project["version"]
 
 

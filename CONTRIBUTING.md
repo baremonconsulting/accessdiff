@@ -44,6 +44,8 @@ synthetic inputs in public tests and examples.
 ## Send a pull request
 
 Create a branch or use a fork and open a pull request against `main`.
+The protected `validation/snowflake-naming` branch preserves the historical
+naming-migration validation revision for reproducibility.
 Describe the behavior change and verification. Include a focused regression
 test when a change affects testable behavior. Update the documentation
 and [Unreleased changelog](CHANGELOG.md) for user-facing changes.

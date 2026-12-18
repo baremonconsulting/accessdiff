@@ -159,7 +159,8 @@ The [roadmap](docs/roadmap.md) tracks released and development scope, and
 Maintainer [`baremonconsulting`](https://github.com/baremonconsulting).
 See [support](SUPPORT.md), [contributing](CONTRIBUTING.md) and the
 [security policy](SECURITY.md). Baremon Access Regression is licensed under
-[Apache License 2.0](LICENSE).
+[Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for copyright and
+project affiliation information.
 
 The [migration guide](docs/migration.md) maps the former names and explains
 how to find earlier reports with their original IDs.
