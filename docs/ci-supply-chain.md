@@ -25,11 +25,16 @@ environment uses its own package manifest and runtime qualification.
 
 ## Update dependencies
 
-Dependabot proposes weekly GitHub Actions and pip updates in the root,
-the local lab Action, the test requirements directory and the offline viewer
-directory. Review each proposal, including its transitive changes, wheel
-hashes and full Action commit SHAs. Merge through the normal reviewed PR
-process after the applicable checks pass.
+Dependabot proposes weekly GitHub Actions updates for the workflows and
+both composite Actions. The root pip update scope uses the project's Python
+3.12 minimum and includes the test and deployment locks, allowing metadata
+and lock updates to be proposed together. The offline viewer has a separate
+pip scope with Python 3.11 specified in its local version file. The root
+scope excludes the viewer directory to avoid duplicate proposals and to
+keep its Python 3.11 requirements in scope. Review each proposal, including
+its transitive changes, wheel hashes and full Action commit SHAs. Regenerate
+the affected locks for their documented platforms and Python range before
+accepting the change through the normal reviewed PR process.
 
 The build, quality, Snowflake CLI and Streamlit requirements include direct
 input files and the regeneration command in each generated lock's header.

@@ -19,7 +19,7 @@ include examples/results/README.md examples/results/check_storage.py examples/re
 include examples/results/ci-writer.sql
 include examples/results/sql/*.sql
 include examples/streamlit/README.md examples/streamlit/*.py
-include examples/streamlit/environment.yml examples/streamlit/requirements.in examples/streamlit/requirements.txt examples/streamlit/style.css
+include examples/streamlit/.python-version examples/streamlit/environment.yml examples/streamlit/requirements.in examples/streamlit/requirements.txt examples/streamlit/style.css
 include tests/check_public_artifacts.py tests/test_report_pipeline.py tests/requirements-*.txt tests/requirements-*.in
 include tests/test_compare.py tests/test_diff_command.py tests/test_report_commands.py
 include tests/test_junit_command.py
