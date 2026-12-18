@@ -58,11 +58,17 @@ jobs:
           test -z "$(git status --porcelain)"
           python -m venv "$RUNNER_TEMP/acd11-venv"
           test_python="$RUNNER_TEMP/acd11-venv/bin/python"
+          # The pinned release predates the separate build lock. Use its backend
+          # entry and hashes from the release quality lock.
+          build_requirements="$RUNNER_TEMP/acd11-build-requirements.txt"
+          sed -n '/^setuptools==84\.2\.1 /,/^[[:space:]]*--hash=sha256:[0-9a-f]*$/p' \
+            tests/requirements-quality.txt > "$build_requirements"
+          test -s "$build_requirements"
           env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
             "$test_python" -m pip install --only-binary=:all: --require-hashes \
-            -r tests/requirements-reference.txt -r tests/requirements-snowflake.txt
+            -r tests/requirements-reference.txt -r tests/requirements-snowflake.txt -r "$build_requirements"
           env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
-            "$test_python" -m pip install --no-deps .
+            "$test_python" -m pip install --no-index --no-build-isolation --check-build-dependencies --no-deps .
       - name: Run the reviewer's expected rows against the dedicated table
         env:
           EXPECTED_ROWS: ${{ inputs.expected_rows }}

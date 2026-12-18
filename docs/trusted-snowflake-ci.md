@@ -154,7 +154,7 @@ python3.12 -m venv .venv-reproduction
 . .venv-reproduction/bin/activate
 python -m pip install --only-binary=:all: --require-hashes \
   -r tests/requirements-reference.txt -r tests/requirements-quality.txt
-python -m pip install --no-build-isolation --no-deps .
+python -m pip install --no-index --no-build-isolation --check-build-dependencies --no-deps .
 python -m unittest discover -s tests -p test_report_pipeline.py -v
 python -m unittest discover -s tests -p test_report_commands.py -v
 python -m unittest discover -s tests -p test_reference_ci.py -v

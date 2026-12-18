@@ -96,6 +96,18 @@ def check_distributions(directory: Path) -> tuple[Path, Path, str]:
             "docs/run-report-v1.schema.json",
             "docs/run-report-v2.schema.json",
             "docs/trusted-snowflake-ci.md",
+            "docs/ci-supply-chain.md",
+            ".github/dependabot.yml",
+            "tests/requirements-build.in",
+            "tests/requirements-build.txt",
+            "tests/requirements-quality.in",
+            "tests/requirements-quality.txt",
+            "tests/requirements-reference.txt",
+            "tests/requirements-snowflake.txt",
+            "tests/requirements-snowflake-cli.in",
+            "tests/requirements-snowflake-cli.txt",
+            "examples/streamlit/requirements.in",
+            "examples/streamlit/requirements.txt",
             "docs/migration.md",
             ".github/workflows/snowflake-reference-checks.yml",
             ".github/workflows/lab-lifecycle.yml",
@@ -181,6 +193,9 @@ def check_installed_cli(artifact: Path, wheelhouse: Path, version: str) -> None:
             "--profiles",
             profiles_path,
         ]
+        requirements = ["-r", ROOT / "tests/requirements-reference.txt"]
+        if artifact.name.endswith(".tar.gz"):
+            requirements.extend(["-r", ROOT / "tests/requirements-build.txt"])
         for command in (
             [
                 python,
@@ -190,6 +205,19 @@ def check_installed_cli(artifact: Path, wheelhouse: Path, version: str) -> None:
                 "--no-index",
                 "--find-links",
                 wheelhouse,
+                "--only-binary=:all:",
+                "--require-hashes",
+                *requirements,
+            ],
+            [
+                python,
+                "-m",
+                "pip",
+                "install",
+                "--no-index",
+                "--no-build-isolation",
+                "--check-build-dependencies",
+                "--no-deps",
                 artifact,
             ],
             [python, "-m", "pip", "check"],
@@ -266,7 +294,7 @@ def check_installations(wheel: Path, sdist: Path, version: str) -> None:
                 "-r",
                 "tests/requirements-reference.txt",
                 "-r",
-                "tests/requirements-quality.txt",
+                "tests/requirements-build.txt",
             ],
             cwd=ROOT,
             check=True,

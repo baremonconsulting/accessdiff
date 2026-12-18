@@ -1,0 +1,2 @@
+# Deployment CLI for CPython 3.12 on Ubuntu x64.
+snowflake-cli==3.34.0

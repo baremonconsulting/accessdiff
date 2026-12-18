@@ -15,7 +15,7 @@ From the repository root, using one of these Python versions and a POSIX shell:
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install --only-binary=:all: -r examples/streamlit/requirements.txt
+python -m pip install --only-binary=:all: --require-hashes -r examples/streamlit/requirements.txt
 PYTHONPATH=src python -m streamlit run examples/streamlit/app.py \
   --server.address=127.0.0.1
 ```

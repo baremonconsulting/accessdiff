@@ -1,0 +1,15 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - "/"
+      - "/.github/actions/lab-setup"
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directories:
+      - "/"
+      - "/tests"
+      - "/examples/streamlit"
+    schedule:
+      interval: weekly
