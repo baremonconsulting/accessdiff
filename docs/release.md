@@ -42,6 +42,32 @@ The [release provenance decision](ci-supply-chain.md#release-provenance-decision
 sets the attestation and verification requirements for the next release
 qualification.
 
+## Retain qualification evidence
+
+GitHub Actions applies a repository retention period to checks, workflow runs,
+commit statuses, artifacts and logs. This public repository uses the 90-day
+limit. Individual workflow artifacts use shorter retention periods (7, 14 or
+30 days). See [GitHub's retention policy](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#configuring-the-retention-period-for-checks-workflow-runs-commit-statuses-artifacts-and-logs-in-your-repository).
+
+As part of release qualification, capture the accepted reports, receipts,
+original artifact digests, run and attempt identifiers, and source revision
+before the earliest artifact expiry. Review the public boundary before
+publishing the sanitized evidence archive. Include a manifest, per-file
+SHA-256 digests and an external checksum of the archive. Keep the original
+artifacts, workflow logs and private qualification records in the restricted
+project evidence archive.
+
+Attach the approved public archive and its checksum to the corresponding
+GitHub Release. Link to both in the release notes and record the restricted
+archive in the internal release record. Download the published archives again
+and verify their digests and the receipt links before accepting the release.
+Keep both durable copies as permanent release evidence. Removal or
+replacement requires a separately approved maintainer decision.
+
+The [v0.1.0 validation archive](https://github.com/baremonconsulting/baremon-access-regression/releases/download/v0.1.0/baremon-access-regression-v0.1.0-evidence.zip)
+and its [SHA-256 checksum](https://github.com/baremonconsulting/baremon-access-regression/releases/download/v0.1.0/baremon-access-regression-v0.1.0-evidence.sha256)
+provide the released example of this evidence record.
+
 ## Publish the same files
 
 After the candidate is verified and production publication is approved,
@@ -52,8 +78,9 @@ Confirm that the PyPI files match both SHA-256 digests.
 
 Create the GitHub release for the existing verified tag. Use the version
 section of the changelog for the release notes and include the approved
-reproduction reference, supported scope, wheel, sdist, `SHA256SUMS` and
-`SOURCE`. Download the packages under `dist/` beside `SHA256SUMS` and run
+reproduction reference, supported scope, wheel, sdist, `SHA256SUMS`,
+`SOURCE`, the verified validation evidence archive and its checksum.
+Download the packages under `dist/` beside `SHA256SUMS` and run
 `sha256sum --check SHA256SUMS` when verifying the release assets. `SOURCE`
 identifies the repository, tag, full commit SHA and build workflow run.
 
