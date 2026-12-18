@@ -8,8 +8,10 @@ must use its separately approved revision and recorded version.
 
 ## Compare synthetic reports offline
 
-The CLI supports Python 3.12 and 3.13. Installation needs package access.
-The example comparisons run locally with the bundled reports.
+Use CPython 3.12 or 3.13 on Linux x64 for the qualified v0.1.0 reproduction.
+See the [supported environments](../README.md#supported-environments) for the
+separate development matrix. Installation needs package access. The example
+comparisons run locally with the bundled reports.
 
 ```bash
 git clone https://github.com/baremonconsulting/baremon-access-regression.git

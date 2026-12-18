@@ -10,13 +10,19 @@ permissions:
 
 jobs:
   quality:
-    name: Python ${{ matrix.python-version }} quality
-    runs-on: ubuntu-24.04
+    name: Python ${{ matrix.python-version }} quality${{ matrix.job-suffix }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
+        runner: [ubuntu-24.04, macos-15]
         python-version: ["3.12", "3.13"]
+        include:
+          - runner: ubuntu-24.04
+            job-suffix: ""
+          - runner: macos-15
+            job-suffix: " (macOS arm64)"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

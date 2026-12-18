@@ -8,9 +8,42 @@ test query. Separately configured ordinary and agent-active sessions let a team
 check whether a policy change affects the rows and masked values observed by
 the tested identities.
 
+## Supported environments
+
+The published v0.1.0 and the development checkout have separate qualification
+matrices. Linux x64 is Ubuntu 24.04 in CI. The development macOS jobs use
+macOS 15 on arm64 (Apple Silicon).
+
+| Component | Released v0.1.0 qualification | Development checkout on `main` |
+| --- | --- | --- |
+| CLI / Python API (installed base package, offline checks) | CPython 3.12, 3.13 on Linux x64 | CPython 3.12, 3.13 on Linux x64 and macOS arm64 |
+| CLI with Snowflake connector (live CI) | CPython 3.12 on Linux x64 | CPython 3.12 on Linux x64 is the trusted live-workflow target, using the pinned connector |
+| Offline Streamlit demo (source checkout) | CPython 3.11, 3.12 on Linux x64 | CPython 3.11, 3.12, 3.13 on Linux x64 and macOS arm64 |
+| Stored-run viewer in Snowflake | Snowflake warehouse runtime, its default Python 3.11 and Streamlit 1.52.2 | Same warehouse deployment target, with a separate offline viewer test harness in public CI |
+| GitHub setup Action | Introduced after v0.1.0 | Linux x64 with CPython 3.12 selected by the Action, which installs the released CLI |
+
+The installed package requires Python 3.12 or newer, with qualification limited
+to the versions and platforms in the table. The offline demo imports source and
+can also run on Python 3.11 without installing the CLI package. The Snowflake
+viewer runs in a Snowflake-managed warehouse and opens in Snowsight.
+Native Windows is currently unsupported for the local CLI, demo and setup Action.
+Intel macOS, Linux arm64 and newer Python versions are outside the qualified
+matrix. The local instructions use a POSIX shell. Live Snowflake checks have
+separate evidence and use the Linux x64 workflow target above.
+
+New JSON reports and the development JUnit XML export require an existing
+writable output directory on a filesystem that supports hard links. JSON report
+checkpoints also require atomic replacement. A filesystem that rejects the initial
+hard link cannot reserve a new output file. See the
+[report filesystem requirements](docs/run-report-v1.md#report-output-filesystem).
+
+See the [public CLI checks](.github/workflows/public-checks.yml),
+[offline viewer checks](.github/workflows/offline-streamlit.yml) and
+[warehouse viewer guide](examples/streamlit/README.md#stored-runs-in-snowflake).
+
 ## Install the released version
 
-Public CI tests the CLI on Python 3.12 and 3.13. Install the latest release,
+Install the latest release,
 [v0.1.0](https://github.com/baremonconsulting/baremon-access-regression/releases/tag/v0.1.0),
 from its published wheel.
 
@@ -35,8 +68,8 @@ baremon-access-regression check-profiles examples/profiles.toml
 ```
 
 Try the [v0.1.0 offline Streamlit demo](https://github.com/baremonconsulting/baremon-access-regression/blob/v0.1.0/examples/streamlit/README.md)
-to compare bundled synthetic reports. The demo runs from source on Python 3.11
-or 3.12 and requires no Snowflake account.
+to compare bundled synthetic reports. The released demo is qualified from source
+on Python 3.11 or 3.12 on Linux x64 and requires no Snowflake account.
 
 ## Run and inspect the released version
 

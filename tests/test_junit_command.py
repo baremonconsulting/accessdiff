@@ -3,6 +3,7 @@
 import json
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from errno import EOPNOTSUPP
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -264,6 +265,28 @@ class JUnitTests(unittest.TestCase):
             self.assertIn("ERROR junit", stderr)
             self.assertEqual(path.read_bytes(), content)
             self.assertEqual(set(self.work.iterdir()), before)
+
+    def test_hard_link_failure_preserves_source_and_cleans_tempfile(self):
+        source = self.write_report(self.fixture())
+        original = source.read_bytes()
+        output = self.work / "report.xml"
+        before = set(self.work.iterdir())
+        with patch(
+            "baremon_access_regression.junit.os.link",
+            side_effect=OSError(EOPNOTSUPP, "hard links unsupported"),
+        ) as link:
+            self.assertEqual(
+                self.convert(source, output),
+                (
+                    2,
+                    "",
+                    "ERROR junit — could not convert the sanitized report or write a new output file\n",
+                ),
+            )
+        link.assert_called_once()
+        self.assertFalse(output.exists())
+        self.assertEqual(source.read_bytes(), original)
+        self.assertEqual(set(self.work.iterdir()), before)
 
     def test_interruption_reports_fixed_message(self):
         source = self.write_report(self.fixture())

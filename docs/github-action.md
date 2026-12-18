@@ -9,7 +9,8 @@ wheel from GitHub Releases in a job-local virtual environment, checks its
 SHA-256 and installs binary dependencies from the repository's hash-locked
 requirements. The runner needs access to GitHub Releases and a package index
 serving the locked wheels. The supported runner is Linux x64 with Python 3.12,
-which the action selects.
+which the action selects. See the
+[CLI and demo support matrix](../README.md#supported-environments).
 
 Pin the action to the full commit SHA you reviewed. Replace
 `<FULL_ACTION_COMMIT_SHA>` in the examples with that SHA. The action returns

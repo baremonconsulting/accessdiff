@@ -2,7 +2,8 @@
 
 Select JSON report V2 with `--report-version 2`. A version 1 or version 2
 YAML suite can produce this report. Use a new report filename as in the
-[V1 example](run-report-v1.md).
+[V1 example](run-report-v1.md) and follow the same
+[report output filesystem requirements](run-report-v1.md#report-output-filesystem).
 
 ```bash
 private_dir="$HOME/.config/baremon-access-regression"

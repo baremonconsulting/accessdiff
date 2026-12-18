@@ -5,12 +5,17 @@ reads bundled synthetic Baremon Access Regression V1 and V2 reports and runs on 
 server. Installing dependencies requires package access. Running the demo after
 installation requires no Snowflake account, credentials, or network service.
 
-From the repository root, using Python 3.11 or 3.12:
+This guide follows the development checkout on `main`. For the released tag,
+see the [v0.1.0 demo guide](https://github.com/baremonconsulting/baremon-access-regression/blob/v0.1.0/examples/streamlit/README.md).
+The development offline demo is tested on CPython 3.11, 3.12 and 3.13 on Linux
+x64 and macOS arm64. See the [supported environments](../../README.md#supported-environments).
+
+From the repository root, using one of these Python versions and a POSIX shell:
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install -r examples/streamlit/requirements.txt
+python -m pip install --only-binary=:all: -r examples/streamlit/requirements.txt
 PYTHONPATH=src python -m streamlit run examples/streamlit/app.py \
   --server.address=127.0.0.1
 ```
@@ -30,7 +35,7 @@ summaries of test results.
 The standard-library API in `baremon_access_regression.compare` also powers `baremon-access-regression diff`.
 The normal Baremon Access Regression package retains its
 Python 3.12 requirement. The demo imports the comparison module from source
-on both tested Python versions.
+on all three tested Python versions.
 
 See [the CLI comparison guide](../../docs/snowflake-testing.md#compare-two-reports)
 and [the release roadmap](../../docs/roadmap.md).
@@ -41,8 +46,9 @@ Use Snowflake CLI 3.34.0 with the [project definition](../../snowflake.yml). It
 explicitly selects `SYSTEM$WAREHOUSE_RUNTIME` and places the entry point and
 the [native dependency manifest](environment.yml) at the bundle root. The
 manifest pins Streamlit 1.52.2 from the Snowflake Anaconda channel and uses
-Snowflake's default Python 3.11 for new apps. The viewer uses the active
-Snowpark session. [Entry point layout](https://docs.snowflake.com/en/sql-reference/sql/create-streamlit) · [Warehouse dependencies](https://docs.snowflake.com/en/developer-guide/streamlit/app-development/dependency-management#managing-dependencies-for-warehouse-runtimes)
+Snowflake's default Python 3.11 for new apps. This is the separately qualified
+warehouse deployment target. The viewer uses the active Snowpark session, while
+public CI exercises its local offline harness. [Entry point layout](https://docs.snowflake.com/en/sql-reference/sql/create-streamlit) · [Warehouse dependencies](https://docs.snowflake.com/en/developer-guide/streamlit/app-development/dependency-management#managing-dependencies-for-warehouse-runtimes)
 
 Prepare a connection named `app_owner` that selects the application database,
 schema, and a dedicated owner role. Make the approved secure `RESULTS_V2` view
