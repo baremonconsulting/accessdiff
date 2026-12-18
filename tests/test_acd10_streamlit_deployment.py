@@ -13,7 +13,6 @@ from unittest.mock import patch
 
 from baremon_access_regression import session
 
-
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "a" * 40
 PROFILE = {

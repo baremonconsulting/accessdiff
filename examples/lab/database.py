@@ -10,7 +10,6 @@ from baremon_access_regression.profiles import CONNECTION_FIELDS
 from baremon_access_regression.report import valid_timestamp
 from baremon_access_regression.report_storage import IMPORT_PROCEDURES
 from baremon_access_regression.session import github_id_token, verify_context
-
 from examples.lab.config import (
     FOREIGN_TABLE,
     FOREIGN_VALUE,
@@ -37,10 +36,18 @@ RESULTS_V2 = "RESULTS_V2"
 UTC_FORMAT = 'YYYY-MM-DD"T"HH24:MI:SS.FF6"Z"'
 PHASES = ("baseline", "row-loss", "row-restored", "mask-loss", "restored")
 POLICIES = dict(
-    zip(PHASES, (BASELINE_ROW, ROW_LOSS, BASELINE_ROW, MASK_LOSS, BASELINE_ROW))
+    zip(
+        PHASES,
+        (BASELINE_ROW, ROW_LOSS, BASELINE_ROW, MASK_LOSS, BASELINE_ROW),
+        strict=False,
+    )
 )
 BEFORE = dict(
-    zip(PHASES, (BASELINE_ROW, BASELINE_ROW, ROW_LOSS, BASELINE_ROW, MASK_LOSS))
+    zip(
+        PHASES,
+        (BASELINE_ROW, BASELINE_ROW, ROW_LOSS, BASELINE_ROW, MASK_LOSS),
+        strict=False,
+    )
 )
 
 
@@ -263,7 +270,7 @@ def object_exists(cursor, config, obj, comment):
             f"SHOW {command} LIKE '{obj.name}' IN SCHEMA {config.scope(obj.area)}"
         )
         columns = [column.name.lower() for column in show.description]
-        records = [dict(zip(columns, row)) for row in show.fetchall()]
+        records = [dict(zip(columns, row, strict=False)) for row in show.fetchall()]
         rows = [record for record in records if record["name"] == obj.name]
         valid = len(rows) == 1 and (rows[0]["owner"], rows[0]["comment"]) == (
             owner,
@@ -367,7 +374,7 @@ def read_policy_body(cursor, config, policy):
     fields = [column.name.lower() for column in result.description]
     rows = result.fetchall()
     require(len(rows) == 1, "Policy readback is missing or ambiguous")
-    row = dict(zip(fields, rows[0]))
+    row = dict(zip(fields, rows[0], strict=False))
     require(
         row["name"] == policy.name and isinstance(row["body"], str),
         "Unexpected policy metadata",
@@ -467,7 +474,9 @@ def prepare(cursor, config, comment):
 def set_policy_revision(cursor, config, old_revision, new_revision):
     old = policy_bodies(config, old_revision)
     new = policy_bodies(config, new_revision)
-    for policy, old_body, new_body in zip((ROW_POLICY, MASK_POLICY), old, new):
+    for policy, old_body, new_body in zip(
+        (ROW_POLICY, MASK_POLICY), old, new, strict=False
+    ):
         if new_body != old_body:
             cursor.execute(
                 f"ALTER {policy.kind} {policy.path(config)} SET BODY -> {new_body}"

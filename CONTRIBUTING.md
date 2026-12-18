@@ -20,6 +20,8 @@ python -m pip install --no-index --no-build-isolation --check-build-dependencies
 python -m ruff format --check
 python -m ruff check
 python -m mypy
+python tests/check_complexity.py
+python -m ruff check --select D1,ANN,S --config 'lint.per-file-ignores={}' --statistics --exit-zero
 python -m coverage run -m unittest discover -s tests -v
 python -m coverage report
 baremon-access-regression check-profiles examples/profiles.toml

@@ -55,7 +55,9 @@ class JUnitTests(unittest.TestCase):
         suite = root[0]
         self.assertEqual(suite.tag, "testsuite")
         self.assertEqual(suite.get("name"), "Baremon Access Regression")
-        expected_counts = dict(zip(("tests", "failures", "errors", "skipped"), counts))
+        expected_counts = dict(
+            zip(("tests", "failures", "errors", "skipped"), counts, strict=False)
+        )
         for key, value in expected_counts.items():
             self.assertEqual(root.get(key), str(value))
             self.assertEqual(suite.get(key), str(value))
@@ -85,7 +87,7 @@ class JUnitTests(unittest.TestCase):
         ordered = sorted(
             report["results"], key=lambda row: (row["profile"], row["test_id"])
         )
-        for case, row in zip(cases, ordered):
+        for case, row in zip(cases, ordered, strict=False):
             self.assertEqual(
                 case.attrib,
                 {

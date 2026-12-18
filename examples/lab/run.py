@@ -24,9 +24,8 @@ from baremon_access_regression.report_assembly import (
 from baremon_access_regression.report_storage import import_report, store_report
 from baremon_access_regression.runner import EXIT_CODES, run_case
 from baremon_access_regression.suite import ExpectationCase, load_suite
-
 from examples.lab import database
-from examples.lab.config import Config, LabError, READER_TYPES, digest, match, require
+from examples.lab.config import READER_TYPES, Config, LabError, digest, match, require
 from examples.reference.ci_run import render_summary
 from examples.reports.contract import scoped_examples
 
@@ -312,7 +311,7 @@ def policy_hashes(phase, config):
     bodies = database.policy_bodies(config, database.POLICIES[phase.phase])
     return {
         name: digest(database.sql_tokens(body))
-        for name, body in zip(("row", "mask"), bodies)
+        for name, body in zip(("row", "mask"), bodies, strict=False)
     }
 
 

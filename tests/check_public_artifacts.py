@@ -104,6 +104,7 @@ def check_distributions(directory: Path) -> tuple[Path, Path, str]:
             "docs/trusted-snowflake-ci.md",
             "docs/ci-supply-chain.md",
             ".github/dependabot.yml",
+            "tests/check_complexity.py",
             "tests/requirements-build.in",
             "tests/requirements-build.txt",
             "tests/requirements-quality.in",

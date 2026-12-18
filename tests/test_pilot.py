@@ -108,9 +108,9 @@ class PilotChecks(unittest.TestCase):
         with (
             patch.dict("os.environ", supplied, clear=True),
             patch("baremon_access_regression.session.HTTPSConnection") as https,
+            self.assertRaises(ContextError),
         ):
-            with self.assertRaises(ContextError):
-                github_id_token(PROFILE["account"])
+            github_id_token(PROFILE["account"])
         https.assert_not_called()
 
     def test_same_cursor_requires_exact_values_for_both_user_types(self):

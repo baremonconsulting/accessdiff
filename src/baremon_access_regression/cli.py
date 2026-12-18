@@ -36,8 +36,8 @@ from baremon_access_regression.report import (
     RunReport,
     tool_version,
 )
+from baremon_access_regression.report_assembly import assemble_profiles
 from baremon_access_regression.report_assembly import (
-    assemble_profiles,
     read_report as read_archived_report,
 )
 from baremon_access_regression.report_storage import RESULT_SCOPE, store_report
@@ -289,7 +289,8 @@ def prepare_pipeline(
     parser: argparse.ArgumentParser, args: argparse.Namespace
 ) -> tuple[RunReport, dict[str, bool]]:
     planned = prepare_report(parser, args)
-    assert planned is not None
+    # Pipeline arguments require a report path.
+    assert planned is not None  # noqa: S101
     if args.tool_version is not None:
         if not TOOL_VERSION.fullmatch(args.tool_version):
             raise SuiteError("invalid expected producer version")

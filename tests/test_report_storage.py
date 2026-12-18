@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 from jsonschema import Draft202012Validator
+from local_result_store import SQL, LocalSession, install_local_store, load_handler
 
 from examples.results.check_storage import (
     REFERENCE_OUTCOMES,
@@ -16,8 +17,6 @@ from examples.results.check_storage import (
     denied,
     verify_outcome,
 )
-
-from local_result_store import SQL, LocalSession, install_local_store, load_handler
 
 ROOT = Path(__file__).resolve().parents[1]
 

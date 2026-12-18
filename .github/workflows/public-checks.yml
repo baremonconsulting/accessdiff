@@ -40,6 +40,10 @@ jobs:
           python -m ruff format --check
           python -m ruff check
           python -m mypy
+          python tests/check_complexity.py
+      - name: Report advisory lint findings
+        run: |
+          python -m ruff check --select D1,ANN,S --config 'lint.per-file-ignores={}' --statistics --exit-zero
       - name: Run offline tests and enforce branch coverage
         run: |
           python -m coverage run -m unittest discover -s tests -v

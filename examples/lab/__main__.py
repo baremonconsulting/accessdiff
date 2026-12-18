@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from examples.lab import database, run
-from examples.lab.config import Config, LabError, READER_TYPES, bootstrap_sql
+from examples.lab.config import READER_TYPES, Config, LabError, bootstrap_sql
 
 
 def main():

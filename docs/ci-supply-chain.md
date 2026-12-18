@@ -75,10 +75,42 @@ check in a separate reviewed change. Establish the appropriate permissions
 and result publication settings before enabling a scheduled workflow or
 using its score as a release criterion.
 
-Keep the current Ruff and mypy policy for this dependency change.
-The baseline from Ruff 0.17.7 reports 10 `B905` findings, 15 `I001` findings
-and one `UP017` finding when checking `B`, `I` and `UP`. Mypy 2.4.1
-reports five errors under `--strict`. Plan a focused follow-up to expand
-these checks, reviewing any change to `zip` cardinality assumptions and
-typing behavior with their existing tests. The configured format, lint,
-type and branch-coverage gates continue to run on the public CLI matrix.
+The required public CLI matrix enforces the following quality policy:
+
+| Check | Required scope |
+| --- | --- |
+| Ruff `E4`, `E7`, `E9`, `F`, `I`, `B`, `UP`, `SIM`, `RUF` | All tracked Python source, examples, scripts and tests |
+| Ruff `D2`, `D3`, `D4` | Existing docstrings, with the PEP 257 convention |
+| Ruff `ANN`, `S` | Installed package source |
+| mypy strict | Installed package source |
+| Ruff McCabe complexity (`C90`) | Installed package source, threshold 10 with explicit ceilings for existing functions |
+
+The advisory lint step reports missing docstrings (`D1`) across the
+repository and annotation and security findings (`ANN`, `S`) in examples,
+scripts and tests. The step reports statistics with a successful exit for
+lint findings. These files include synthetic fixture data and test harnesses
+whose diagnostics need separate review. The package enforces annotation and
+security rules, with local exemptions for three invariant assertions and the
+custom YAML loader, which derives from `SafeLoader` and checks duplicate keys.
+Review changes to the exemptions alongside the affected behavior.
+
+Mypy runs with `strict = true`. The optional Snowflake connector is absent
+from public CI, so the existing import override and a typed protocol boundary
+account for its unavailable type information. JSON mappings stay explicitly
+dynamic at the parsing boundary, before runtime validation constructs typed
+summaries. The five previous strict-type findings have been resolved.
+
+The complexity check in `tests/check_complexity.py` runs Ruff with `C90`
+and rejects new functions above 10 and increases above the recorded legacy
+ceilings. It applies the ceilings to the listed module-level functions and
+ignores inline lint suppressions for this check. Those nine ceilings preserve the existing versioned report
+validation, typed-value conversion, profile assembly, run orchestration and
+suite-loading paths while their current behavior remains in use. Remove a
+ceiling when a function meets the threshold. In the expectation parser,
+Radon 6.0.1 measures `load_expectation` at 8, down from 23. Its two extracted
+validation functions measure 8 and 9. Ruff uses its own McCabe metric.
+
+The import and syntax updates retain the existing `zip` behavior through
+explicit `strict=False` where the default truncation was previously implicit.
+Formatting, lint, strict types, complexity and branch coverage are mandatory
+in the existing `Python checks` status, on the full Python 3.12 and 3.13 matrix.

@@ -159,7 +159,7 @@ EXIT_CODES = {"PASS": 0, "FAIL": 1, "ERROR": 2}
 class ProfileConnections:
     """Own only the connections opened for one suite run."""
 
-    def __init__(self, connections_file: Path | None, tag_prefix: str):
+    def __init__(self, connections_file: Path | None, tag_prefix: str) -> None:
         self.connections_file = connections_file
         self.tag_prefix = tag_prefix
         self.connections: dict[str, Connection] = {}
@@ -232,7 +232,8 @@ def evaluate_result(
         rows = result.fetchmany(len(case.contacts) + 1)
         difference = deviation(rows, case.contacts)
     else:
-        assert isinstance(case.expectation, RowExpectation)
+        # The denial case has already returned above.
+        assert isinstance(case.expectation, RowExpectation)  # noqa: S101
         rows = result.fetchmany(len(case.expectation.rows) + 1)
         difference = row_deviation(description, rows, case.expectation)
     if observe is not None:

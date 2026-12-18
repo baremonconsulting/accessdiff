@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from contextlib import closing
 from http.client import HTTPSConnection
 from pathlib import Path
-from typing import Literal, Protocol, Self
+from typing import Literal, Protocol, Self, cast
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from baremon_access_regression.profiles import CONNECTION_FIELDS, Profile
@@ -177,13 +177,17 @@ def connect_profile(
             connection_name=name, connections_file_path=str(connections_file)
         )
 
-    return snowflake.connector.connect(
-        **settings,
-        login_timeout=25,
-        connect_timeout=15,
-        request_timeout=40,
-        query_timeout=50,
-        retry_timeout=30,
-        chunk_download_read_timeout=30,
-        session_parameters=session,
+    # The optional connector implements the connection protocol used by the runner.
+    return cast(
+        Connection,
+        snowflake.connector.connect(
+            **settings,
+            login_timeout=25,
+            connect_timeout=15,
+            request_timeout=40,
+            query_timeout=50,
+            retry_timeout=30,
+            chunk_download_read_timeout=30,
+            session_parameters=session,
+        ),
     )

@@ -7,9 +7,9 @@ import shutil
 import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
-from errno import EOPNOTSUPP
 from datetime import date, datetime, time
 from decimal import Decimal
+from errno import EOPNOTSUPP
 from importlib.metadata import version as installed_version
 from pathlib import Path
 from tempfile import TemporaryDirectory

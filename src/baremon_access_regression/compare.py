@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from baremon_access_regression.report import (
     DEVIATION_MESSAGES,
@@ -100,7 +100,8 @@ class Comparison:
     differences: tuple[str, ...]
 
 
-def _read_outcome(item: dict, version: int) -> CaseOutcome:
+# JSON fields are validated here before constructing typed summaries.
+def _read_outcome(item: dict[str, Any], version: int) -> CaseOutcome:
     expected = (
         CaseSummary.__required_keys__
         if version == 1
@@ -152,7 +153,9 @@ def _read_outcome(item: dict, version: int) -> CaseOutcome:
     return CaseOutcome(status, diagnostic, agent)
 
 
-def _read_summary(report: dict, expected_version: int | None) -> ComparisonReport:
+def _read_summary(
+    report: dict[str, Any], expected_version: int | None
+) -> ComparisonReport:
     version = report["schema_version"]
     if (
         type(version) is not int

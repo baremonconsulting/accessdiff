@@ -20,10 +20,10 @@ from baremon_access_regression.report_assembly import (
     EXIT_NAME,
     REPORT_NAME,
     assemble_profiles,
-    read_report as load_report,
     report_digest,
     unique_object,
 )
+from baremon_access_regression.report_assembly import read_report as load_report
 from baremon_access_regression.report_storage import store_report
 from baremon_access_regression.runner import EXIT_CODES, run
 from baremon_access_regression.session import (
@@ -32,7 +32,6 @@ from baremon_access_regression.session import (
     verify_context,
 )
 from baremon_access_regression.suite import load_suite
-
 from examples.reference import check_phase
 
 SUITE = check_phase.FIXTURE / "expectations-v1.yaml"
