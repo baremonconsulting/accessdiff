@@ -21,6 +21,7 @@ from baremon_access_regression.compare import (
     compare_runs,
     read_report,
 )
+from baremon_access_regression.junit import write_junit
 from baremon_access_regression.profiles import (
     ACCOUNT,
     USER_TYPES,
@@ -230,6 +231,21 @@ def diff_reports(args: argparse.Namespace) -> int:
     ):
         return 2
     return int(any(row.change is Change.REGRESSION for row in result.rows))
+
+
+def junit_report(args: argparse.Namespace) -> int:
+    try:
+        status = write_junit(args.report, args.output)
+    except (OSError, ValueError, RuntimeError):
+        print(
+            "ERROR junit — could not convert the sanitized report or write a new output file",
+            file=sys.stderr,
+        )
+        return 2
+    except KeyboardInterrupt:
+        print("ERROR junit interrupted", file=sys.stderr)
+        return 2
+    return EXIT_CODES.get(status, 2)
 
 
 def add_pipeline_arguments(parser: argparse.ArgumentParser) -> None:
@@ -457,6 +473,11 @@ def main(argv: list[str] | None = None) -> int:
     diff.add_argument("baseline", type=Path, help="baseline JSON report")
     diff.add_argument("candidate", type=Path, help="candidate JSON report")
     diff.add_argument("--format", choices=("text", "json"), default="text")
+    junit = commands.add_parser(
+        "junit", help="convert a sanitized run report to JUnit XML"
+    )
+    junit.add_argument("report", type=Path, help="sanitized JSON report")
+    junit.add_argument("--output", type=Path, required=True, help="new JUnit XML file")
     merge = commands.add_parser(
         "merge", help="assemble sanitized profile reports locally"
     )
@@ -507,6 +528,8 @@ def main(argv: list[str] | None = None) -> int:
         return validate_configuration(args)
     if args.command == "diff":
         return diff_reports(args)
+    if args.command == "junit":
+        return junit_report(args)
     if args.command == "merge":
         return merge_reports(merge, args)
     if args.command == "store":

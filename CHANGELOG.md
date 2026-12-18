@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Convert sanitized V1 or V2 JSON reports to JUnit XML with `junit`. Preserve
+  access deviations, operational errors, skipped tests and incomplete runs
+  as distinct CI outcomes.
+
 - Assemble independently collected profile reports with `merge` and import
   verified sanitized V1 or V2 reports with `store`, preserving report outcomes
   and a SHA-256 receipt across trusted CI jobs.

@@ -34,7 +34,8 @@ a live Snowflake exercise and an expectation for another table.
 - [Baremon Access Regression CLI and Python guide](docs/snowflake-testing.md) covers offline
   suite validation, execution in Snowflake and local comparison of V1 and V2
   reports with `baremon-access-regression diff`. The development checkout also
-  provides standalone `merge` and `store` for trusted CI report pipelines.
+  provides standalone `merge` and `store` for trusted CI report pipelines,
+  and [sanitized JUnit XML output](docs/snowflake-testing.md#export-junit-xml-for-ci).
 - The [manual reference fixture](examples/reference/README.md) exercises
   row loss. The [automated synthetic lab](examples/lab/README.md) exercises
   both row loss and a masking regression.

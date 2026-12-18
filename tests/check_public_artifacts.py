@@ -117,6 +117,7 @@ def check_distributions(directory: Path) -> tuple[Path, Path, str]:
             "tests/streamlit/test_stored_app.py",
             "tests/test_compare.py",
             "tests/test_diff_command.py",
+            "tests/test_junit_command.py",
             "tests/test_acd10_streamlit_deployment.py",
             "tests/test_report_pipeline.py",
             "tests/test_report_commands.py",
@@ -170,6 +171,9 @@ def check_installed_cli(artifact: Path, wheelhouse: Path, version: str) -> None:
         python = scripts / f"python{suffix}"
         cli = scripts / f"baremon-access-regression{suffix}"
         profiles_path = env / "reference-profiles.toml"
+        junit_report = REPORT_EXAMPLES / "v2/pass.json"
+        console_xml = env / "console-junit.xml"
+        module_xml = env / "module-junit.xml"
         write_reference_profiles(profiles_path)
         validate = [
             "validate",
@@ -194,8 +198,20 @@ def check_installed_cli(artifact: Path, wheelhouse: Path, version: str) -> None:
             [python, "-m", "baremon_access_regression", *validate],
             [cli, "test", "--help"],
             [cli, "merge", "--help"],
+            [cli, "junit", "--help"],
             [cli, "store", "--help"],
             [python, "-m", "baremon_access_regression", "merge", "--help"],
+            [python, "-m", "baremon_access_regression", "junit", "--help"],
+            [cli, "junit", junit_report, "--output", console_xml],
+            [
+                python,
+                "-m",
+                "baremon_access_regression",
+                "junit",
+                junit_report,
+                "--output",
+                module_xml,
+            ],
             [python, "-m", "baremon_access_regression", "store", "--help"],
             [python, "-c", INSTALLED_IMPORT_CHECK],
             *(
@@ -213,10 +229,13 @@ def check_installed_cli(artifact: Path, wheelhouse: Path, version: str) -> None:
                     "test_suite_command.py",
                     "test_report_pipeline.py",
                     "test_diff_command.py",
+                    "test_junit_command.py",
                 )
             ),
         ):
             subprocess.run(command, cwd=env, env=process_env, check=True)
+        if console_xml.read_bytes() != module_xml.read_bytes():
+            raise ValueError("Installed CLI entry points produced different JUnit XML")
         for command in (
             [cli, "--version"],
             [python, "-m", "baremon_access_regression", "--version"],
