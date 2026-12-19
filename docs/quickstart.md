@@ -177,6 +177,9 @@ The [scope and limitations](snowflake-testing.md#scope-and-limitations) explain
 session verification, exact expectations, sanitized reports and the limits of
 this evidence. Have the schema owner handle the synthetic fixture's cleanup.
 
+For troubleshooting with the development CLI, see the
+[private local mismatch details](snowflake-testing.md#inspect-a-mismatch-locally).
+
 ## Next steps
 
 - [Write expectations and compare reports](snowflake-testing.md).

@@ -18,6 +18,9 @@ Development builds on `main` use version `0.2.0.dev0`.
 - Check documentation links and anchors as part of the public CI gate.
 - Export a synthetic starter suite, configuration templates and versioned
   report examples from an installed package with `init`.
+- Offer explicit local mismatch diagnostics for an authorized reader, with
+  keys and differing column names and a separate option for compared values.
+  Preserve the sanitized V1 and V2 report contract.
 
 ### Changed
 

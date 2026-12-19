@@ -491,6 +491,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="include query IDs in an internal report",
     )
+    test.add_argument(
+        "--local-details",
+        choices=("keys", "values"),
+        help="private local mismatch details (keys, or keys and explicit compared values)",
+    )
     diff = commands.add_parser("diff", help="compare two sanitized run reports locally")
     diff.add_argument("baseline", type=Path, help="baseline JSON report")
     diff.add_argument("candidate", type=Path, help="candidate JSON report")
@@ -545,6 +550,7 @@ def main(argv: list[str] | None = None) -> int:
             args.connections,
             args.query_tag,
             report=report,
+            detail_mode=args.local_details,
         )
     if args.command == "validate":
         return validate_configuration(args)

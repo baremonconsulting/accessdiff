@@ -11,6 +11,11 @@ from pathlib import Path
 
 import yaml
 
+from baremon_access_regression.diagnostics import (
+    LocalDetailMode,
+    print_local_details,
+    validate_local_details,
+)
 from baremon_access_regression.evaluation import (
     RowExpectation,
     deviation,
@@ -221,7 +226,12 @@ def confirmed_denial(
 
 
 def evaluate_result(
-    case: SuiteCase, result: Cursor, server: str, observe: CaseObserver | None
+    case: SuiteCase,
+    result: Cursor,
+    server: str,
+    observe: CaseObserver | None,
+    *,
+    detail_mode: LocalDetailMode | None = None,
 ) -> str | None:
     description = result.description
     if not description or (isinstance(case, Case) and len(description) != 2):
@@ -238,6 +248,8 @@ def evaluate_result(
         difference = row_deviation(description, rows, case.expectation)
     if observe is not None:
         observe(rows, server)
+    if difference is not None and detail_mode is not None:
+        print_local_details(case, description, rows, detail_mode)
     return difference
 
 
@@ -252,6 +264,7 @@ def run_case(
     control: Profile | None = None,
     include_runtime: bool = False,
     connections: ProfileConnections | None = None,
+    detail_mode: LocalDetailMode | None = None,
 ) -> CaseResult:
     """Verify context and evaluate one case on the same cursor."""
     failure = "CONNECTION_ERROR"
@@ -259,6 +272,7 @@ def run_case(
     sfqid = None
     runtime = None
     active = connections or ProfileConnections(connections_file, tag_prefix)
+    validate_local_details(detail_mode, active.connections_file)
     try:
         connection = active.get(case.profile, profile)
         failure = "CONTEXT_ERROR"
@@ -285,7 +299,9 @@ def run_case(
             else:
                 if include_query_ids:
                     sfqid = query_id(getattr(result, "sfqid", None))
-                difference = evaluate_result(case, result, server, observe)
+                difference = evaluate_result(
+                    case, result, server, observe, detail_mode=detail_mode
+                )
     except KeyboardInterrupt:
         active.discard(case.profile)
         return CaseResult("ERROR", "INTERRUPTED", agent, sfqid, runtime)
@@ -311,11 +327,13 @@ def run(
     query_tag: str | None = None,
     *,
     report: RunReport | None = None,
+    detail_mode: LocalDetailMode | None = None,
 ) -> int:
     """Run the selected cases and return the suite command exit status."""
     previous_logging = logging.root.manager.disable
     logging.disable(logging.CRITICAL)
     try:
+        validate_local_details(detail_mode, connections_file)
         suite = load_suite(suite_path)
         if report is not None:
             report.plan(suite, selected)
@@ -342,6 +360,7 @@ def run(
                     control=plan.profiles[alias] if alias is not None else None,
                     include_runtime=report is not None and report.report_version == 2,
                     connections=connections,
+                    detail_mode=detail_mode,
                 )
                 if report is not None:
                     report.results[case.id, case.profile] = result

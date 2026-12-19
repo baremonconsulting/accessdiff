@@ -209,6 +209,7 @@ def check_distributions(directory: Path) -> tuple[Path, Path, str]:
             "examples/lab/config.example.toml",
             "docs/quickstart.md",
             "docs/release-qualification.md",
+            "docs/aggregate-expectations-design.md",
             "examples/connections.toml",
             "examples/quickstart/setup.sql",
             "examples/quickstart/items.yaml",

@@ -143,7 +143,8 @@ The `main` branch builds `0.2.0.dev0`. Use a separate checkout and virtual
 environment to try its unreleased features. These include the standalone
 `merge` and `store` commands for [trusted CI report pipelines](docs/snowflake-testing.md#assemble-and-store-reports-from-separate-ci-jobs),
 the sanitized [`junit` XML export](docs/snowflake-testing.md#export-junit-xml-for-ci)
-and the [GitHub setup Action](docs/github-action.md). The Action currently
+and [private local mismatch details](docs/snowflake-testing.md#inspect-a-mismatch-locally),
+as well as the [GitHub setup Action](docs/github-action.md). The Action currently
 installs the verified v0.1.0 wheel and uses the released command set.
 
 ```bash
