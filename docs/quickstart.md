@@ -9,6 +9,9 @@ revision and recorded version.
 
 ## Compare synthetic reports offline
 
+For a five-command introduction, use the [README offline demo](../README.md#install-the-released-version).
+This walkthrough also records the source revision and validates a suite.
+
 Use CPython 3.12 or 3.13 on Linux x64 for the qualified v0.1.0 reproduction.
 See the [supported environments](../README.md#supported-environments) for the
 separate development matrix. Installation needs package access. The example
