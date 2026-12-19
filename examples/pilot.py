@@ -16,8 +16,8 @@ from baremon_access_regression.session import (
 )
 
 USER_TYPES = {"service": "SERVICE", "service_agent": "SERVICE_AGENT"}
-TICKET_ID = "ACD3-001"
-REFERENCE_VALUE = "synthetic-acd3-reference"
+TICKET_ID = "PILOT-001"
+REFERENCE_VALUE = "synthetic-pilot-reference"
 MASKED_VALUE = "***MASKED***"
 TICKET_TABLE = "PILOT_TICKETS"
 

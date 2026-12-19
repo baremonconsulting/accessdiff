@@ -815,7 +815,7 @@ class SuiteCommandTests(unittest.TestCase):
             "--connections",
             str(connection_alias),
             "--query-tag",
-            "ACD5:123:1:baseline",
+            "snowflake-reference:123:1:baseline",
         )
         self.assertEqual(status, 0)
         self.assertIn("Selected profile: a_agent", output)
@@ -827,7 +827,8 @@ class SuiteCommandTests(unittest.TestCase):
         self.assertEqual(settings["user"], IDENTITIES["a_agent"])
         self.assertEqual(settings["role"], PROFILE["role"])
         self.assertEqual(
-            settings["session_parameters"]["QUERY_TAG"], "ACD5:123:1:baseline:a_agent"
+            settings["session_parameters"]["QUERY_TAG"],
+            "snowflake-reference:123:1:baseline:a_agent",
         )
         self.assertIs(settings["session_parameters"]["USE_CACHED_RESULT"], False)
 

@@ -1,4 +1,4 @@
-name: Trusted smoke
+name: Maintainer approved revision smoke
 
 on:
   workflow_dispatch:

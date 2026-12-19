@@ -27,7 +27,7 @@ receipt should identify the verified source and its test environment.
    environment. Use the pending publisher flow for a new project.
    [PyPI setup](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) ·
    [GitHub environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
-3. Dispatch [Release Python distributions](../.github/workflows/release.yml)
+3. Dispatch [Release Python distributions](https://github.com/baremonconsulting/baremon-access-regression/blob/main/.github/workflows/release.yml)
    on the tag with `destination=testpypi` and `expected_revision` equal
    to its full commit SHA. Leave `candidate_run_id` empty.
 4. Save the successful run ID and the `release-candidate` artifact. It
@@ -35,6 +35,10 @@ receipt should identify the verified source and its test environment.
    licenses, package metadata, synthetic reports and clean installs of both
    archives. The TestPyPI verification job downloads both published files,
    checks their digests and installs the verified wheel in a fresh environment.
+
+The release publication workflow runs from the reviewed repository
+checkout. The [CI dependency maintenance guide](ci-supply-chain.md#installation-paths)
+describes the source distribution's public CI and maintainer boundaries.
 
 The build job has read-only repository access. Publishing jobs receive
 OIDC permission in their own deployment environments and take the prepared

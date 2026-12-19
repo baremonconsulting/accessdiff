@@ -15,8 +15,8 @@ External GitHub Actions use full commit SHAs.
 | Offline connector compatibility | `tests/requirements-connector-{min,max}.txt` and quality lock | CPython 3.12 on Ubuntu x64 |
 | Offline reference and deployment lock checks | Release reference, build and protected connector locks in one fresh environment, Snowflake CLI lock in a second fresh environment | CPython 3.12 on Ubuntu x64 |
 | Release build | `tests/requirements-reference.txt` and quality lock | CPython 3.12 on Ubuntu x64 |
-| Trusted smoke, reference checks and lab | Reference and build locks, plus `tests/requirements-snowflake.txt` for connector jobs | CPython 3.12 on Ubuntu x64 |
-| Historical custom-expectation validation | Reference and connector locks at the immutable v0.1.0 commit, plus the backend entry from that commit's quality lock | CPython 3.12 on Ubuntu x64 |
+| Maintainer approved revision smoke, reference checks and lab | Reference and build locks, plus `tests/requirements-snowflake.txt` for connector jobs | CPython 3.12 on Ubuntu x64 |
+| [Archived custom-expectation validation](migration.md#snowflake-and-github-names) | Reference and connector locks at the immutable v0.1.0 commit, plus the backend entry from that commit's quality lock | CPython 3.12 on Ubuntu x64 |
 | Reusable setup Action and release readback | SHA-256 verification of the released wheel, reference lock, connector lock when requested by the setup Action | CPython 3.12 on Ubuntu x64 |
 | Offline Streamlit viewer | `examples/streamlit/requirements.txt` | CPython 3.11/3.12/3.13 on Ubuntu x64 and macOS arm64 |
 | Snowflake CLI for viewer deployment | `tests/requirements-snowflake-cli.txt` | CPython 3.12 on Ubuntu x64 |
@@ -25,6 +25,17 @@ The protected installation steps remove the OIDC request environment
 variables before dependency installation. Snowflake profile secrets are
 provided to the subsequent execution steps. The managed warehouse Streamlit
 environment uses its own package manifest and runtime qualification.
+
+The source distribution includes the public offline checks, reference and
+lab workflow examples, and the reusable setup Action with its helper.
+The repository's maintainer deployment, release publication and approved
+revision smoke workflows stay in the repository checkout, along with
+the deployment helper and its dedicated tests. The retired one-time
+release validation is documented in the historical mapping.
+
+The maintainer deployment helper reads the expected CLI version from
+`tests/requirements-snowflake-cli.in`. Its version check follows the
+same direct requirement used to regenerate the hash-locked CLI installation.
 
 ## Dependency range policy
 

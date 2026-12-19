@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Use functional maintainer workflow names, retire the archived one-time
+  release check, document the migration, and limit the source distribution
+  to the public CI and lab examples and reusable Action inputs.
+- Derive the maintainer deployment CLI version check from the pinned
+  direct requirement and verify its version guard offline.
 - Declare bounded runtime dependency ranges, qualify their endpoints in
   hash-locked CI and document installation with current Snowflake tools.
 - Complete distribution metadata and document GitHub Releases as the
