@@ -40,12 +40,33 @@ connector compatibility jobs use Linux x64 with CPython 3.12, the matching
 `tests/requirements-connector-{min,max}.txt` lock and the
 `tests/check_dependency_bounds.py` check with `--connector`.
 
-The coverage gate includes branches and starts at 85.80%, based on 85.81%
-measured on both Python versions. The distribution check installs the wheel
-and source archive in separate fresh environments, exercises the CLI with
-synthetic sessions, and verifies the bundled reports against the V1 schema.
+The minimum coverage gate is 85.80%, including branches. The accepted
+[public CI matrix](https://github.com/baremonconsulting/baremon-access-regression/actions/runs/50464639254)
+recorded 91.75% branch-inclusive coverage on its base-package jobs at revision
+`5ebf73e279ed6ba25f4d0d5711e82c3040d1bb83`. The
+distribution check verifies metadata and bundled documentation assets, installs
+the wheel and source archive in separate fresh environments, exercises the CLI
+with synthetic sessions, and validates V1 and V2 synthetic reports.
 Follow the [CI dependency maintenance guide](docs/ci-supply-chain.md) when
 updating lock files or Actions.
+
+## Check documentation
+
+From a full Git checkout with the release tags available, run the link checker
+in a separate CPython 3.12 environment:
+
+```bash
+python3.12 -m venv .venv-docs
+.venv-docs/bin/python -m pip install --only-binary=:all: --require-hashes -r tests/requirements-docs.txt
+.venv-docs/bin/python -m unittest discover -s tests/docs -v
+.venv-docs/bin/python tests/docs/check_links.py --external
+```
+
+The public CI gate checks tracked Markdown paths, anchors and documented Git
+refs. The external check probes the project's public GitHub links and known
+vendor documentation origins. Missing targets fail the check. Temporary
+network failures and links requiring sign-in are reported separately. See the
+[dependency maintenance guide](docs/ci-supply-chain.md#documentation-link-checks).
 
 For changes to the report comparison or demo, follow the
 [offline Streamlit instructions](examples/streamlit/README.md), which use a

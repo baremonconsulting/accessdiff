@@ -1,1 +1,1 @@
-"""Baremon Access Regression project and CI baseline."""
+"""Regression testing for selected Snowflake data-access outcomes."""

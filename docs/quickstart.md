@@ -1,11 +1,13 @@
 # Reproduce Baremon Access Regression
 
-Use a clean checkout of the revision under test. Record the full commit SHA,
-Python version and package version in the reproduction notes. The published
-`v0.1.0` tag and checksums identify the released source and distributions.
-The offline example below uses the GitHub Release wheel and the matching
-tagged examples. A development candidate must use its separately approved
-revision and recorded version.
+The current published release is [v0.1.0](https://github.com/baremonconsulting/baremon-access-regression/releases/tag/v0.1.0),
+released on 2026-12-17. Use a clean checkout of the revision under test and
+record the full commit SHA, Python version and package version in the
+reproduction notes. The release tag and published checksums identify the
+released source and distributions. The offline example below uses the release
+wheel and the matching tagged examples. The `main` branch builds the unreleased
+`0.2.0.dev0`. Qualify a development candidate using its own approved revision
+and recorded version.
 
 ## Compare synthetic reports offline
 

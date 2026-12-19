@@ -1,39 +1,64 @@
 # Changelog
 
-## Unreleased
+## [Unreleased]
 
-- Use functional maintainer workflow names, retire the archived one-time
-  release check, document the migration, and limit the source distribution
-  to the public CI and lab examples and reusable Action inputs.
-- Derive the maintainer deployment CLI version check from the pinned
-  direct requirement and verify its version guard offline.
-- Declare bounded runtime dependency ranges, qualify their endpoints in
-  hash-locked CI and document installation with current Snowflake tools.
-- Complete distribution metadata and document GitHub Releases as the
-  default channel, with checksum-verified wheel installation.
-- Add repository community guidance, a private security reporting link,
-  maintainer ownership and copyright notices in the distributions.
-- Require hash-locked dependencies for all workflow installation paths,
-  add weekly Dependabot update proposals, and record release provenance
-  and quality-check decisions.
-- Qualify the CLI and offline viewer on macOS arm64 as well as Linux x64,
-  add Python 3.13 offline viewer checks, and document platform and report
-  filesystem requirements.
-- Clarify the scope of PASS, the profile's expected agent flag, synthetic
-  expectations, declared comparison revisions and trusted-query boundaries.
-- Identify development builds with a development version and direct released
-  installations to the matching GitHub Release.
-- Add a reusable GitHub setup Action that installs the verified v0.1.0 wheel
-  with SHA-256 verification and hash-locked dependencies.
-- Convert sanitized V1 or V2 JSON reports to JUnit XML with `junit`. Preserve
-  access deviations, operational errors, skipped tests and incomplete runs
-  as distinct CI outcomes.
+Development builds on `main` use version `0.2.0.dev0`.
 
+### Added
+
+- Add a reusable [GitHub setup Action](https://github.com/baremonconsulting/baremon-access-regression/pull/33)
+  that installs the verified v0.1.0 wheel with SHA-256 verification and
+  hash-locked dependencies.
 - Assemble independently collected profile reports with `merge` and import
   verified sanitized V1 or V2 reports with `store`, preserving report outcomes
   and a SHA-256 receipt across trusted CI jobs.
+- Convert sanitized V1 or V2 JSON reports to JUnit XML with `junit`. Preserve
+  access deviations, operational errors, skipped tests and incomplete runs
+  as distinct CI outcomes.
+- Check documentation links and anchors as part of the public CI gate.
 
-## 0.1.0
+### Changed
+
+- Identify development builds with a development version, use GitHub Releases
+  as the default distribution channel, and complete distribution metadata.
+- Clarify PASS, agent-active direct SQL verification, synthetic expectations,
+  declared comparison revisions and trusted-query boundaries.
+- Qualify the CLI and offline viewer on macOS arm64 as well as Linux x64,
+  add CPython 3.13 offline viewer checks, and document platform and report
+  filesystem requirements.
+- Declare bounded runtime dependency ranges, qualify their endpoints in
+  hash-locked CI and document installation with current Snowflake tools.
+- Require hash-locked dependencies for all workflow installation paths,
+  use qualified Python versions for weekly Dependabot proposals, and document
+  how to complete dependency updates and verify the deployment and reference locks.
+- Tighten Ruff, strict mypy and complexity checks while retaining the
+  branch-inclusive coverage gate.
+- Complete repository community guidance, private security reporting,
+  maintainer ownership and copyright notices in the distributions.
+- Update the security policy with supported versions and an acknowledgment target.
+- Add a five-command offline README walkthrough with the actual released CLI
+  output and a screenshot of the released viewer. Ship the screenshot in the
+  source distribution.
+- Separate released, unreleased and planned scope in the roadmap and reconcile
+  the contributor guide, quickstart and published release references.
+
+### Verification and maintenance
+
+- Record the independent synthetic-table expectation validation and document
+  the lab configuration fingerprint command.
+- Attach the checksummed sanitized validation evidence to v0.1.0 and document
+  release provenance, historical runs and evidence retention.
+- Use functional maintainer workflow names, retire the archived one-time
+  release check, document migration and limit the source distribution to public
+  CI and lab examples, reusable Action inputs and user-facing documentation.
+- Derive the maintainer deployment CLI version check from the pinned direct
+  requirement and verify its version guard offline. Verify that documented
+  quickstart examples are included in the source archive.
+
+## [0.1.0] - 2026-12-17
+
+[Changes from the initial development commit](https://github.com/baremonconsulting/baremon-access-regression/compare/185686cadbad3eb0e7070bfc45bef0001bcb8156...v0.1.0)
+
 
 - Provide a clean-checkout quickstart and verified release artifacts for
   Python 3.12 and 3.13.
@@ -55,7 +80,6 @@
 - Add version 2 suites with exact named rows, typed keys, SQL NULL and access
   denial expectations. Verify ambiguous access errors with a separately
   configured reader.
-
 - Validate suites and profiles offline with `baremon-access-regression validate`. Use
   `--version` with either `baremon-access-regression` or `python -m baremon_access_regression`.
 - Use typed Python functions for profiles, verified sessions and result
@@ -67,3 +91,6 @@
   Streamlit demo, and verify sanitized results in the Snowflake result store.
 - Exercise row visibility and masking regressions in the automated synthetic
   lab, with restoration and scoped cleanup.
+
+[Unreleased]: https://github.com/baremonconsulting/baremon-access-regression/compare/v0.1.0...main
+[0.1.0]: https://github.com/baremonconsulting/baremon-access-regression/releases/tag/v0.1.0

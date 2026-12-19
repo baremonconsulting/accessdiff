@@ -28,6 +28,7 @@ include examples/streamlit/.python-version examples/streamlit/environment.yml ex
 include tests/check_public_artifacts.py tests/check_complexity.py tests/check_dependency_bounds.py tests/test_report_pipeline.py tests/requirements-*.txt tests/requirements-*.in
 include tests/test_compare.py tests/test_diff_command.py tests/test_report_commands.py
 include tests/test_junit_command.py
+include tests/docs/*.py
 # The maintainer helper is excluded, including its automatically discovered test.
 exclude tests/test_streamlit_deployment.py
 include tests/local_result_store.py tests/streamlit/*.py
