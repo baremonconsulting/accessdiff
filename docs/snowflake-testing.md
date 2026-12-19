@@ -120,6 +120,10 @@ The prepared reference workflow uses `SNOWFLAKE_REFERENCE_PROFILE_TOML`.
 
 ## Write expectations
 
+A separate [aggregate and range expectation design](aggregate-expectations-design.md)
+describes a proposed future suite version. The current suite reader accepts
+the existing exact-row and denial expectations.
+
 A v2 suite declares data, expectations and baseline policy revisions and a
 non-empty list of tests. Use a reviewed `SELECT` or `WITH` statement in each
 relative SQL file. Baremon Access Regression disables secondary roles, verifies the session

@@ -42,7 +42,9 @@ PyPI distribution, is planned separately.
 
 ## Planned work
 
-- Additional CI integrations, aggregate expectations and scheduled live checks.
+- Additional CI integrations and scheduled live checks.
+- Implement the [proposed aggregate and range expectation contract](aggregate-expectations-design.md)
+  after design review and separate implementation qualification.
 - A coverage study with an external team to inform priorities.
 - End-to-end testing of queries actually executed by a Cortex Agent, subject to
   its own acceptance criteria.

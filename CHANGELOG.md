@@ -46,6 +46,8 @@ Development builds on `main` use version `0.2.0.dev0`.
 - Separate the user quickstart from maintainer release qualification. Provide a
   placeholder named connection and verify the single-table example configuration
   locally. Clarify the historical and current deployment CLI qualification scopes.
+- Document the proposed aggregate and range expectation contract, including
+  precision, synthetic examples and boundary verification for future implementation.
 
 ### Verification and maintenance
 
