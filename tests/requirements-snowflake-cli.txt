@@ -894,9 +894,9 @@ secretstorage==3.5.0 \
     --hash=sha256:0ce65888c0725fcb2c5bc0fdb8e5438eece02c523557ea40ce0703c266248137 \
     --hash=sha256:f04b8e4689cbce351744d5537bf6b1329c6fc68f91fa666f60a380edddcd11be
     # via keyring
-setuptools==84.0.0 \
-    --hash=sha256:51a52592b3b99e102b609654876bd65f19f999935166d1352678931132b0c670 \
-    --hash=sha256:f4695c21257f0d9b537ec2692c941d02ee143b7cc1276941349a546573b2ef73
+setuptools==84.2.1 \
+    --hash=sha256:3ff8b3b5492a0aa66960f4419365a86b84e013070d4313e4d4a6894f5d64d6bc \
+    --hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2
     # via
     #   snowflake-cli
     #   snowflake-snowpark-python
@@ -908,9 +908,9 @@ smmap==5.0.3 \
     --hash=sha256:4d9debb8b99007ae47165abc08670bd74cb74b5227dda7f643eccc4e9eb5642c \
     --hash=sha256:c106e05d5a61449cf6ba9a1e650227ecfb141590d2a98412103ff35d89fc7b2f
     # via gitdb
-snowflake-cli==3.34.0 \
-    --hash=sha256:2d70e8e5e5be05f59fb95fd12753986e865ac7c37868a0a7c4d0123ab5830d0c \
-    --hash=sha256:d8fc006adc786f09ee23fc130aa64342107b6c3121dc1746c750a4116b5e4636
+snowflake-cli==3.36.0 \
+    --hash=sha256:160dabfb3545e1c222d3882e67d5b11dc4bf8bc67516df379c5041504247637d \
+    --hash=sha256:446fbcfb1d00d6aa97513d9ea084f744185428ab631dc3212da28d356dee2f6d
     # via -r tests/requirements-snowflake-cli.in
 snowflake-connector-python==4.8.1 \
     --hash=sha256:137ffbcd74e09b5bb4533266a23467660a68ed97922e384376474485e766c47d \
