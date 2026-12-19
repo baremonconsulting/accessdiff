@@ -10,6 +10,7 @@ include .streamlit/config.toml
 include docs/*.md docs/run-report-v1.schema.json docs/run-report-v2.schema.json
 include examples/profiles.toml
 include examples/pilot.py
+include examples/quickstart/setup.sql examples/quickstart/items.yaml examples/quickstart/items.sql
 include examples/lab/*.py examples/lab/README.md examples/lab/config.example.toml
 include examples/reference/*.py examples/reference/README.md
 include examples/reference/expectations-v1.yaml examples/reference/expectations-v2.yaml

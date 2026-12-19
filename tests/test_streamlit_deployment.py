@@ -11,6 +11,8 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
+import yaml
+
 from baremon_access_regression import session
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -276,6 +278,17 @@ class FirstDeploymentTest(unittest.TestCase):
                     any(call[:2] == ["streamlit", "execute"] for call in calls)
                 )
                 self.assertEqual(output, "")
+
+    def test_workflow_retains_historical_deployment_serialization(self):
+        workflow = yaml.safe_load(
+            (ROOT / ".github/workflows/streamlit-viewer-deployment.yml").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(
+            workflow["concurrency"],
+            {"group": "acd10-streamlit-live-deployment", "cancel-in-progress": False},
+        )
 
     def test_manifest_uses_the_warehouse_default_python(self):
         manifest = (ROOT / "examples/streamlit/environment.yml").read_text()

@@ -67,6 +67,8 @@ the functional secret is unset. The dispatch inputs `operation` and
 Complete the protected environment's secret-name migration and qualify
 the renamed workflow before retiring the compatibility mapping. Keep
 the approved deployment profile and its fingerprint binding intact.
+The historical concurrency key is retained as a compatibility mapping so
+the renamed workflow and its original revision share serialization.
 Finish existing deployment runs before changing the workflow path.
 The maintainer-only workflows, deployment helper and matching test
 stay in the repository checkout.

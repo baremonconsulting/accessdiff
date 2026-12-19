@@ -21,7 +21,8 @@ on:
 permissions: {}
 
 concurrency:
-  group: streamlit-viewer-live-deployment
+  # Historical concurrency-key mapping for serialization across workflow revisions.
+  group: acd10-streamlit-live-deployment
   cancel-in-progress: false
 
 jobs:
