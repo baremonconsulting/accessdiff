@@ -125,13 +125,16 @@ GitHub logs, summaries and artifacts contain synthetic identifiers, fixed
 diagnostics and revisions. Connection profiles, SQL exceptions, raw rows
 and query IDs stay in restricted evidence.
 
-## Streamlit deployment
+## Maintainer Streamlit deployment
 
-The manually dispatched **Deploy ACD-10 Streamlit viewer** workflow uses
+The manually dispatched **Maintainer Streamlit viewer deployment** workflow uses
 the `snowflake-streamlit-deploy` environment on `main`. Its Snowflake
 service identity holds the dedicated app owner role and uses the
 environment-specific immutable OIDC subject. Keep the approved deployment
-profile in the environment secret `ACD10_SNOWFLAKE_DEPLOY_PROFILE`.
+profile in the environment secret `SNOWFLAKE_STREAMLIT_DEPLOY_PROFILE`.
+The [environment migration](migration.md#maintainer-streamlit-deployment)
+documents the historical secret-name mapping. The deployment helper and
+workflow belong to the maintainer's reviewed repository checkout.
 
 Select `deploy` for the first deployment of the reviewed `main` revision.
 Select `update` with the full approved `revision` SHA to update the existing

@@ -32,6 +32,7 @@ assert "baremon_access_regression.cli" not in sys.modules
 assert "examples.pilot" not in sys.modules
 assert importlib.util.find_spec("baremon_access_regression.pilot") is None
 assert importlib.util.find_spec("snowflake") is None
+# The historical package name must remain absent from new installations.
 assert importlib.util.find_spec("accessdiff") is None
 assert importlib.resources.files("baremon_access_regression").joinpath("py.typed").is_file()
 """
@@ -122,12 +123,34 @@ def check_distributions(directory: Path) -> tuple[Path, Path, str]:
         directory_name = sdist.name.removesuffix(".tar.gz")
         archive.getmember(f"{directory_name}/src/baremon_access_regression/py.typed")
         archive.getmember(f"{directory_name}/examples/pilot.py")
+        expected_ci_files = {
+            ".github/dependabot.yml",
+            ".github/actions/lab-setup/action.yml",
+            ".github/scripts/setup-release.sh",
+            ".github/workflows/public-checks.yml",
+            ".github/workflows/offline-streamlit.yml",
+            ".github/workflows/snowflake-reference-checks.yml",
+            ".github/workflows/lab-lifecycle.yml",
+            ".github/workflows/lab-phase.yml",
+        }
+        bundled_ci_files = {
+            member.name.removeprefix(f"{directory_name}/")
+            for member in archive.getmembers()
+            if member.isfile() and member.name.startswith(f"{directory_name}/.github/")
+        }
+        if bundled_ci_files != expected_ci_files:
+            raise ValueError(
+                "Unexpected repository-only files in the source distribution"
+            )
+        if f"{directory_name}/tests/test_streamlit_deployment.py" in archive.getnames():
+            raise ValueError("Maintainer deployment tests in the source distribution")
         for name in (
             "docs/run-report-v1.schema.json",
             "docs/run-report-v2.schema.json",
             "docs/trusted-snowflake-ci.md",
             "docs/ci-supply-chain.md",
-            ".github/dependabot.yml",
+            *sorted(expected_ci_files),
+            "action.yml",
             "tests/check_complexity.py",
             "tests/check_dependency_bounds.py",
             "tests/requirements-reference-min.in",
@@ -150,12 +173,10 @@ def check_distributions(directory: Path) -> tuple[Path, Path, str]:
             "examples/streamlit/requirements.in",
             "examples/streamlit/requirements.txt",
             "docs/migration.md",
-            ".github/workflows/snowflake-reference-checks.yml",
-            ".github/workflows/lab-lifecycle.yml",
-            ".github/workflows/lab-phase.yml",
-            ".github/workflows/deploy-acd10-streamlit.yml",
-            ".github/scripts/deploy_acd10_streamlit.py",
             "examples/lab/config.example.toml",
+            "examples/quickstart/setup.sql",
+            "examples/quickstart/items.yaml",
+            "examples/quickstart/items.sql",
             "examples/results/report_v2.py",
             "examples/results/sql/50-ingest-report-v2.sql",
             "examples/results/sql/60-results-v2.sql",
@@ -171,7 +192,6 @@ def check_distributions(directory: Path) -> tuple[Path, Path, str]:
             "tests/test_compare.py",
             "tests/test_diff_command.py",
             "tests/test_junit_command.py",
-            "tests/test_acd10_streamlit_deployment.py",
             "tests/test_report_pipeline.py",
             "tests/test_report_commands.py",
             *(

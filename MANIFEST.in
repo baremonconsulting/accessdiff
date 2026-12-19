@@ -1,12 +1,16 @@
 include CHANGELOG.md CODE_OF_CONDUCT.md CONTRIBUTING.md SECURITY.md SUPPORT.md
 include snowflake.yml snowflake_app.py
-include .github/dependabot.yml .github/workflows/*.yml .github/actions/lab-setup/action.yml
-include .github/scripts/deploy_acd10_streamlit.py
+# Include the public CI and lab examples, excluding maintainer-only workflows.
+include .github/dependabot.yml .github/actions/lab-setup/action.yml
+include .github/workflows/public-checks.yml .github/workflows/offline-streamlit.yml
+include .github/workflows/snowflake-reference-checks.yml
+include .github/workflows/lab-lifecycle.yml .github/workflows/lab-phase.yml
 include action.yml .github/scripts/setup-release.sh
 include .streamlit/config.toml
 include docs/*.md docs/run-report-v1.schema.json docs/run-report-v2.schema.json
 include examples/profiles.toml
 include examples/pilot.py
+include examples/quickstart/setup.sql examples/quickstart/items.yaml examples/quickstart/items.sql
 include examples/lab/*.py examples/lab/README.md examples/lab/config.example.toml
 include examples/reference/*.py examples/reference/README.md
 include examples/reference/expectations-v1.yaml examples/reference/expectations-v2.yaml
@@ -23,5 +27,6 @@ include examples/streamlit/.python-version examples/streamlit/environment.yml ex
 include tests/check_public_artifacts.py tests/check_complexity.py tests/check_dependency_bounds.py tests/test_report_pipeline.py tests/requirements-*.txt tests/requirements-*.in
 include tests/test_compare.py tests/test_diff_command.py tests/test_report_commands.py
 include tests/test_junit_command.py
-include tests/test_acd10_streamlit_deployment.py
+# The maintainer helper is excluded, including its automatically discovered test.
+exclude tests/test_streamlit_deployment.py
 include tests/local_result_store.py tests/streamlit/*.py

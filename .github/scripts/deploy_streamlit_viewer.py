@@ -1,4 +1,4 @@
-"""Deploy or verify the reviewed ACD-10 Streamlit bundle."""
+"""Maintainer-only deployment and readback of the reviewed Streamlit viewer."""
 
 import hashlib
 import json
@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 PROFILE_DIGEST = "03c1c7f1f5bf9b8d376fc90b5f3d074f54b38bc9d88a14e60d504c83e8974047"
-CLI_VERSION = "3.34.0"
+CLI_INPUT = Path("tests/requirements-snowflake-cli.in")
 APP_NAME = "BAREMON_ACCESS_VIEWER"
 RUNTIME = "SYSTEM$WAREHOUSE_RUNTIME"
 DEPENDENCIES = Path("examples/streamlit/environment.yml")
@@ -22,6 +22,25 @@ ARCHIVE_STATUS = {
     "baseline-missing-profile": "INCOMPLETE",
     "restored": "PASS",
 }
+
+
+def expected_cli_version(source):
+    requirements = [
+        line.strip()
+        for line in (source / CLI_INPUT).read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    if len(requirements) != 1:
+        raise ValueError("Expected one exact deployment CLI requirement")
+    name, separator, version = requirements[0].partition("==")
+    if (
+        name != "snowflake-cli"
+        or separator != "=="
+        or not version
+        or any(character.isspace() for character in version)
+    ):
+        raise ValueError("Expected an exact Snowflake CLI version pin")
+    return version
 
 
 def command(args, source, environment=None):
@@ -37,7 +56,7 @@ def command(args, source, environment=None):
 
 
 def load_profile():
-    profile = json.loads(os.environ["ACD10_SNOWFLAKE_DEPLOY_PROFILE"])
+    profile = json.loads(os.environ["SNOWFLAKE_STREAMLIT_DEPLOY_PROFILE"])
     encoded = json.dumps(profile, sort_keys=True, separators=(",", ":")).encode()
     if hashlib.sha256(encoded).hexdigest() != PROFILE_DIGEST:
         raise ValueError("Unexpected deployment profile")
@@ -65,6 +84,7 @@ class Snow:
             key: value
             for key, value in os.environ.items()
             if not key.startswith(("SNOWFLAKE_", "ACTIONS_ID_TOKEN_REQUEST_"))
+            # Historical profile-name mapping: never forward its value.
             and key != "ACD10_SNOWFLAKE_DEPLOY_PROFILE"
         }
         self.environment.update(
@@ -171,11 +191,11 @@ def main(source):
     phase = "workflow and revision"
     try:
         verify_trigger()
-        operation = os.environ.get("ACD10_STREAMLIT_OPERATION")
+        operation = os.environ.get("STREAMLIT_DEPLOY_OPERATION")
         if operation not in ("deploy", "update", "smoke", "verify"):
             raise ValueError("Unexpected deployment operation")
         revision = command(["git", "rev-parse", "HEAD"], source).strip()
-        approved_revision = os.environ.get("ACD10_STREAMLIT_REVISION", "")
+        approved_revision = os.environ.get("STREAMLIT_DEPLOY_REVISION", "")
         if revision != os.environ["GITHUB_SHA"] or (
             (operation in ("update", "smoke") or approved_revision)
             and revision != approved_revision
@@ -193,11 +213,12 @@ def main(source):
         )
 
         phase = "deployment configuration"
+        cli_version = expected_cli_version(source)
         profile = load_profile()
         snow = Snow(source, profile, github_id_token)
         if (
             command([snow.executable, "--version"], source).strip()
-            != f"Snowflake CLI version: {CLI_VERSION}"
+            != f"Snowflake CLI version: {cli_version}"
         ):
             raise ValueError("Unexpected Snowflake CLI version")
 
@@ -280,14 +301,14 @@ def main(source):
     except Exception:
         # Workflow logs are public. Keep provider replies, identifiers and authentication local to the job.
         raise SystemExit(
-            f"ACD-10 deployment check failed at {phase}. Reconcile live state before retrying."
+            f"Streamlit viewer deployment check failed at {phase}. Reconcile live state before retrying."
         ) from None
 
     receipt = {
-        "status": "ACD-10 live Streamlit metadata verified",
+        "status": "Streamlit viewer metadata verified",
         "source_revision": revision,
         "dependency_manifest_sha256": dependency_digest,
-        "snowflake_cli": CLI_VERSION,
+        "snowflake_cli": cli_version,
         "runtime": RUNTIME,
         "operation": operation,
         "reference_archive": RESULTS_ARCHIVE,

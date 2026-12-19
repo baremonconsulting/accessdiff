@@ -128,7 +128,7 @@ without the provisioning flag. The output records a synthetic verification
 run ID and the outcome of each check. The live proof covers sequential replays, concurrent
 profile submissions, previous-attempt linkage, incomplete and failing runs
 and access using each limited role. It inserts only reports derived from the
-ACD-6 synthetic examples. Repeated proof executions use a new run ID.
+[versioned synthetic report examples](../reports/README.md). Repeated proof executions use a new run ID.
 
 ## Version 2
 

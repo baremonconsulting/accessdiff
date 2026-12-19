@@ -1,4 +1,4 @@
-name: Deploy ACD-10 Streamlit viewer
+name: Maintainer Streamlit viewer deployment
 
 on:
   workflow_dispatch:
@@ -21,6 +21,7 @@ on:
 permissions: {}
 
 concurrency:
+  # Historical concurrency-key mapping for serialization across workflow revisions.
   group: acd10-streamlit-live-deployment
   cancel-in-progress: false
 
@@ -43,14 +44,15 @@ jobs:
           python-version: "3.12"
       - name: Install the pinned Snowflake CLI
         run: |
-          python -m venv "$RUNNER_TEMP/acd10-snow"
+          python -m venv "$RUNNER_TEMP/streamlit-deploy"
           env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
-            "$RUNNER_TEMP/acd10-snow/bin/python" -m pip install --only-binary=:all: --require-hashes \
+            "$RUNNER_TEMP/streamlit-deploy/bin/python" -m pip install --only-binary=:all: --require-hashes \
             -r tests/requirements-snowflake-cli.txt
       - name: Run the Streamlit operation
         env:
-          ACD10_SNOWFLAKE_DEPLOY_PROFILE: ${{ secrets.ACD10_SNOWFLAKE_DEPLOY_PROFILE }}
-          ACD10_STREAMLIT_OPERATION: ${{ inputs.operation }}
-          ACD10_STREAMLIT_REVISION: ${{ inputs.revision }}
+          # Historical secret-name mapping during the protected environment migration.
+          SNOWFLAKE_STREAMLIT_DEPLOY_PROFILE: ${{ secrets.SNOWFLAKE_STREAMLIT_DEPLOY_PROFILE || secrets.ACD10_SNOWFLAKE_DEPLOY_PROFILE }}
+          STREAMLIT_DEPLOY_OPERATION: ${{ inputs.operation }}
+          STREAMLIT_DEPLOY_REVISION: ${{ inputs.revision }}
         run: |
-          "$RUNNER_TEMP/acd10-snow/bin/python" .github/scripts/deploy_acd10_streamlit.py .
+          "$RUNNER_TEMP/streamlit-deploy/bin/python" .github/scripts/deploy_streamlit_viewer.py .
