@@ -319,8 +319,8 @@ Only run the writer step when the trusted merge job produced a valid report
 and receipt. `store` verifies the digest and full expected manifest before
 connecting. It enables autocommit for the dedicated writer session and verifies
 its configured context on the same cursor used for the bound, versioned import.
-[Snowflake Connector API](https://docs.snowflake.com/en/developer-guide/python-connector/python-connector-api).
-The JSON receipt contains `stored: true` and
+See the [Snowflake Connector for Python API](https://docs.snowflake.com/en/developer-guide/python-connector/python-connector-api)
+for connector behavior. The JSON receipt contains `stored: true` and
 the report SHA-256 after acceptance. The exit code reflects the stored outcome
 using the same `0/1/2` mapping. A storage error returns `2` without a success
 receipt. Preserve the merge and store exit codes when gating the CI result,

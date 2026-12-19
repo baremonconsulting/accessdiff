@@ -39,7 +39,7 @@ secret in each. Each role has one immutable subject with the configured reposito
 
 Generate and review the one-time SQL, the configuration digest and the cleanup
 plan from the repository root. Use the Python 3.12 installation from the
-[quickstart](../../README.md#get-started). Install the pinned fixture
+[quickstart](../../README.md#install-the-released-version). Install the pinned fixture
 dependency before generating the SQL. Put the private TOML and generated
 outputs in a restricted directory outside the checkout.
 

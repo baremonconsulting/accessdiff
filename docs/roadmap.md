@@ -1,7 +1,7 @@
 # Baremon Access Regression roadmap
 
-Baremon Access Regression exercises data access in Snowflake using independently verified
-ordinary service and agentic SQL sessions. The reference suite uses synthetic
+Baremon Access Regression checks selected Snowflake data-access outcomes in
+verified ordinary and agent-active direct SQL sessions. The reference suite uses synthetic
 data and checks visibility and masking against versioned expectations.
 
 The [v0.1.0 release](https://github.com/baremonconsulting/baremon-access-regression/releases/tag/v0.1.0)
@@ -29,13 +29,24 @@ See [changes on the development branch](../CHANGELOG.md).
 
 ## Development checkout (unreleased)
 
-The development version on `main` adds standalone report assembly, storage,
-sanitized JUnit output for CI and the GitHub setup Action. The Action
-currently installs the released v0.1.0 wheel. Later work may include additional CI integrations,
-aggregate expectations and scheduled live checks. A coverage study with an
-external team will inform priorities.
-Testing queries actually executed by a Cortex Agent has its own acceptance
-criteria.
+The `main` branch builds the development version `0.2.0.dev0`. Changes in this
+version include standalone report assembly and storage, sanitized JUnit output
+for CI, the GitHub setup Action, qualified dependency ranges, expanded public
+CI and updated distribution metadata and documentation.
+
+The setup Action currently installs the released v0.1.0 wheel. Follow the
+[Unreleased changelog](../CHANGELOG.md#unreleased) for changes under development.
+Publication of the next stable release, including a decision on production
+PyPI distribution, is planned separately.
+
+## Planned work
+
+- Additional CI integrations, aggregate expectations and scheduled live checks.
+- A coverage study with an external team to inform priorities.
+- End-to-end testing of queries actually executed by a Cortex Agent, subject to
+  its own acceptance criteria.
+
+Live qualification and new features have their own acceptance and release gates.
 
 See the [current documentation](../README.md) for functionality available today
 and its [scope and limitations](../README.md#scope-and-limitations).

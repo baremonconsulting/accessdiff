@@ -11,6 +11,7 @@ External GitHub Actions use full commit SHAs.
 | Installation | Dependency locks and integrity checks | Qualified environment |
 | --- | --- | --- |
 | Public CLI checks | `tests/requirements-reference-{min,max}.txt` and `tests/requirements-quality.txt` (includes the build backend) | CPython 3.12/3.13 on Ubuntu x64 and macOS arm64 |
+| Public documentation link checks | `tests/requirements-docs.txt`, installed in a separate CI job | CPython 3.12 on Ubuntu x64 |
 | Fresh wheel and source-distribution checks | Selected reference endpoint lock, build lock for the source distribution, verified local wheelhouse | Public CLI matrix |
 | Offline connector compatibility | `tests/requirements-connector-{min,max}.txt` and quality lock | CPython 3.12 on Ubuntu x64 |
 | Offline reference and deployment lock checks | Release reference, build and protected connector locks in one fresh environment, Snowflake CLI lock in a second fresh environment | CPython 3.12 on Ubuntu x64 |
@@ -84,6 +85,30 @@ The co-installation checks verify dependency resolution, package installation,
 the CLI version and connector import in fresh environments. Use separate
 environments for those two tool versions.
 
+## Documentation link checks
+
+The public `Documentation links` job checks out the full Git history and
+installs the separate hash-locked Markdown parser. It tests the link checker
+and verifies clickable links and heading anchors in all tracked Markdown,
+including relative images and files, reference-style links, and repository
+links to `main`, version tags and immutable commits. Code examples are parsed
+as code. The required `Python checks` status also requires this job to pass.
+
+For external URL reachability, the checker uses credential-free HTTPS HEAD
+requests to the project's public GitHub routes and known public documentation
+origins. It follows redirects within that scope. Release-asset redirects are
+checked without downloading archives. Definitive missing or invalid public
+targets fail the job. Temporary network or provider failures, other origins
+and the sign-in-required private reporting route are explicitly reported as
+unverified or restricted. External reachability covers the page or download
+URL. Heading and fragment validation applies to repository documents and
+their versioned Git refs. The offline repository checks can also run without
+probing external links.
+
+Regenerate `tests/requirements-docs.txt` from `tests/requirements-docs.in`
+using the command in the lock file. This toolchain is separate from the
+installed CLI and connector dependency matrices.
+
 ## Update dependencies
 
 Dependabot proposes weekly GitHub Actions updates for the workflows and
@@ -97,9 +122,9 @@ its transitive changes, wheel hashes and full Action commit SHAs. Regenerate
 the affected locks for their documented platforms and Python range before
 accepting the change through the normal reviewed PR process.
 
-The build, quality, base and connector endpoint, Snowflake CLI and Streamlit
-requirements include direct input files and the regeneration command in
-each generated lock's header.
+The build, quality, documentation, base and connector endpoint, Snowflake CLI
+and Streamlit requirements include direct input files and the regeneration
+command in each generated lock's header.
 Use uv 0.13.14 and the public package index, from the repository root.
 Keep the build backend version in `pyproject.toml`, the build input and both
 build and quality locks aligned. Update the metadata bounds in

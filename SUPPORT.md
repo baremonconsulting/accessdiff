@@ -1,6 +1,6 @@
 # Get help with Baremon Access Regression
 
-Start with the [quickstart](README.md#get-started),
+Start with the [quickstart](README.md#install-the-released-version),
 [Snowflake guide](docs/snowflake-testing.md) or
 [offline Streamlit demo](examples/streamlit/README.md).
 
