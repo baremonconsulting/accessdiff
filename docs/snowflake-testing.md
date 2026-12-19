@@ -8,6 +8,9 @@ For development, install from the checkout that corresponds to your intended
 revision and use the matching
 [supported environment](../README.md#supported-environments).
 
+For a first single-table test and local template validation, start with the
+[user quickstart](quickstart.md).
+
 Use the isolated [manual reference fixture](../examples/reference/README.md)
 for this example. Install from the repository root. Add the `snowflake`
 extra to run tests in Snowflake. The
@@ -78,7 +81,9 @@ provisioning the lab. See [Snowflake agent identity](https://docs.snowflake.com/
 and [IS_AGENT_ACTIVATED](https://docs.snowflake.com/en/sql-reference/functions/is_agent_activated).
 
 For local key-pair authentication, give each connection its own named section
-in `connections.toml`, with the same alias as the corresponding profile.
+in `connections.toml`, with the same alias as the corresponding profile. The
+[placeholder connection template](../examples/connections.toml) matches the
+ordinary `service` profile used by the single-table quickstart.
 Check the suite and its run configuration locally before connecting. The
 `validate` command reads the suite, its referenced SQL and the selected
 profiles. When supplied, it checks that the named connections match those

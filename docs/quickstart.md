@@ -1,167 +1,169 @@
-# Reproduce Baremon Access Regression
+# Quickstart: test your first expectation
 
-The current published release is [v0.1.0](https://github.com/baremonconsulting/baremon-access-regression/releases/tag/v0.1.0),
-released on 2026-12-17. Use a clean checkout of the revision under test and
-record the full commit SHA, Python version and package version in the
-reproduction notes. The release tag and published checksums identify the
-released source and distributions. The offline example below uses the release
-wheel and the matching tagged examples. The `main` branch builds the unreleased
-`0.2.0.dev0`. Qualify a development candidate using its own approved revision
-and recorded version.
+Start with a local comparison of synthetic reports. Then validate an example
+suite and, when an authorized Snowflake test environment is available, check
+one synthetic table using an existing restricted test identity. Installation
+needs access to GitHub and the package index; the report comparisons and
+configuration validation run locally and need no Snowflake account.
 
-## Compare synthetic reports offline
+## Install and try the offline demo
 
-For a five-command introduction, use the [README offline demo](../README.md#install-the-released-version).
-This walkthrough also records the source revision and validates a suite.
+Use a POSIX shell and CPython 3.12 with `venv` and pip. See the
+[supported environments](../README.md#supported-environments) for other
+qualified Python versions and platforms. Start in a directory with room for a
+new checkout.
 
-Use CPython 3.12 or 3.13 on Linux x64 for the qualified v0.1.0 reproduction.
-See the [supported environments](../README.md#supported-environments) for the
-separate development matrix. Installation needs package access. The example
-comparisons run locally with the bundled reports.
+The current published release is
+[v0.1.0](https://github.com/baremonconsulting/baremon-access-regression/releases/tag/v0.1.0).
+Follow the [five-command released installation and demo](../README.md#install-the-released-version)
+to install its checksummed wheel and compare two matching tagged report examples.
+The deliberate masking regression exits 1.
+
+For the unreleased development version `0.2.0.dev0`, use the
+[development installation](../README.md#development-checkout-unreleased) in a
+separate checkout. Continue from the repository root with the `.venv` created
+by the chosen installation. Use the examples from the same revision as the
+installed CLI.
 
 ```bash
-git clone https://github.com/baremonconsulting/baremon-access-regression.git
-cd baremon-access-regression
-git switch --detach v0.1.0
-git rev-parse HEAD
-python3.12 -m venv .venv
-. .venv/bin/activate
-python -m pip install \
-  'https://github.com/baremonconsulting/baremon-access-regression/releases/download/v0.1.0/baremon_access_regression-0.1.0-py3-none-any.whl#sha256=9c949016728d06d0f004883aeacfd023428c71fc430f4204081f009f44bd97eb'
-baremon-access-regression --version
-baremon-access-regression validate examples/quickstart/items.yaml \
-  --profiles examples/profiles.toml
-baremon-access-regression diff examples/reports/v2/pass.json examples/reports/v2/fail.json
+.venv/bin/baremon-access-regression --version
+.venv/bin/baremon-access-regression diff examples/reports/v2/pass.json examples/reports/v2/pass.json
+.venv/bin/baremon-access-regression diff examples/reports/v2/pass.json examples/reports/v2/mask-loss.json
 ```
 
-For an unpublished release candidate, detach at the approved full SHA in
-place of the tag and install from that checkout with `python -m pip install .`
-in place of the published-wheel command. Record the candidate revision and
-version. The last command prints the two Team A regressions and exits 1.
-Compare the same baseline with `pass.json` for exit 0, with `mask-loss.json`
-for the agent-only regression, or with `error.json` for execution error and
-exit 2. See [the comparison guide](snowflake-testing.md#compare-two-reports)
-and the [offline Streamlit demo](../examples/streamlit/README.md).
+The first comparison exits 0: all three tests still meet their expectations.
+The second exits 1: the synthetic masking example contains one regression in
+the agent-active profile and two unchanged passes. A query error is a different
+outcome and exits 2. Use the [released offline viewer](../README.md#inspect-the-results)
+or the [development viewer guide](../examples/streamlit/README.md) for your
+chosen checkout.
 
-## Scope and limitations
+## Validate a suite and its connection template offline
 
-A test `PASS` covers a selected query in its verified direct SQL session and
-an exact match to the expected rows and values or an expected denial confirmed
-under the runner's documented criteria. A measured mismatch is `FAIL`, and an
-operational error is `ERROR`. A suite `PASS` requires every planned test to pass
-and no run-level error. Missing terminal results or a run-level error make the
-suite `INCOMPLETE`, even when a selected profile passes.
+The [items suite](../examples/quickstart/items.yaml) defines two synthetic
+rows with stable keys, including one NULL value. Its
+[query](../examples/quickstart/items.sql) refers to a small example table.
+Validate the suite and placeholder profile locally:
 
-The runner checks the account, user, primary role, warehouse, database, schema
-and agent-active flag on the test session with secondary roles disabled.
-The profile's `user_type` declares the expected `IS_AGENT_ACTIVATED` value
-(`SERVICE` false, `SERVICE_AGENT` true). Snowflake supports multiple agent-active
-execution contexts. The runner does not check the catalog user type or establish
-that a Cortex Agent executed the query.
+```bash
+.venv/bin/baremon-access-regression validate examples/quickstart/items.yaml \
+  --profiles examples/profiles.toml
+```
 
-Use stable synthetic control keys and dummy values for the exact expectations
-stored in YAML. Keep actual personal, customer and other sensitive values out
-of the repository. Hold fixture data, expectations, reviewed queries and
-profile settings fixed across the policy comparison. The comparison relies on
-matching declared revision labels, planned tests and verified flags. Those
-labels require independent maintenance against the inputs.
+A successful validation reports one test and one selected profile. It checks
+configuration and input files without opening a Snowflake connection.
 
-The `SELECT`/`WITH` prefix and single-statement checks are limited input
-validation. The runner provides no security sandbox. Use trusted reviewed SQL
-and dedicated least-privilege test identities in an isolated environment. The
-evidence covers the tests chosen for the lab.
-Whole-account access audits, exhaustive access-model coverage, Cortex Agent
-end-to-end evaluation and compliance assessment are outside that scope.
+The current repository also contains a placeholder
+[connections.toml](../examples/connections.toml) for the `service` alias.
+In a development checkout, validate the matching templates together:
 
-See the [full scope and limitations](snowflake-testing.md#scope-and-limitations),
-[profile fields](snowflake-testing.md#profiles-and-session-context) and
-[synthetic-row pattern](snowflake-testing.md#synthetic-control-rows).
+```bash
+.venv/bin/baremon-access-regression validate examples/quickstart/items.yaml \
+  --profiles examples/profiles.toml --connections examples/connections.toml
+```
 
-## Exercise an isolated Snowflake lab
+The published v0.1.0 source predates the connection template. If using that
+checkout, copy the template from the link above into a new private directory
+outside the checkout. Use that file path for `--connections` in place of
+`examples/connections.toml`. The alias and example context values match the
+released profile. Successful validation of the placeholders establishes local
+configuration consistency; it does not establish authentication or access.
 
-Use a dedicated Snowflake Enterprise Edition or higher lab with synthetic
-data and a separate query warehouse. Prepare it with the
-[automated lab procedure](../examples/lab/README.md#one-time-setup).
-That procedure describes the restricted environment configuration, GitHub
-workload identity federation, the account and schema checks, and the cleanup
-boundaries. Retain the identity configuration in restricted storage.
+## Run your first authorized test
 
-The lab owner manages the fixture and policies. The reader identities
-use separate logins and share a restricted role. They are Team A `SERVICE`,
-Team A `SERVICE_AGENT`, and the Team B `SERVICE` control. A separate results writer
-invokes the import procedures. A separate readback identity reads the secure
-result views. The Streamlit owner reads the secure V2 projection with an app
-owner role, and the person reviewing the app uses a role with app access.
+This optional step requires your own approved isolated test schema, a warehouse
+within its approved compute budget, and a pre-provisioned named key-pair
+connection for a dedicated ordinary reader. Ask the schema owner to prepare
+and confirm the synthetic fixture before using it. The
+[example setup](../examples/quickstart/setup.sql) is intended for a dedicated
+synthetic schema; its two expected records are declared in the items suite.
+The table must contain the intended synthetic controls before testing.
 
-1. Install the release candidate on a fresh checkout. The live CI jobs use
-   Python 3.12 and Snowflake Connector for Python 5.3.0. Use Snowflake CLI
-   3.34.0 for the [warehouse-runtime viewer](../examples/streamlit/README.md#stored-runs-in-snowflake).
-2. On the prepared GitHub repository, run **Snowflake access regression lab**
-   with `operation=exercise`, `expected_revision` set to the full approved SHA
-   at the tip of `main`, and `config_sha256` set to the digest from:
+For the single-table read-only example, the selected primary reader role,
+including its inherited privileges, needs the following permissions on the
+specified resources. The runner disables secondary roles before checking the
+session and executing the query.
 
-   ```bash
-   python -m examples.lab fingerprint "$HOME/.config/baremon-access-regression/lab.toml"
-   ```
+- `USAGE` on the chosen warehouse, database and schema.
+- `SELECT` on the one synthetic table.
 
-   Use the path to your reviewed lab configuration if you saved it elsewhere.
-   Select `retain_for_viewer=true` to keep that run's results through app review.
-3. Save the run ID, source SHA, phase observations and readback receipt.
-   The baseline and both restored phases pass for all three profiles.
-   `row-loss` produces `ROW_COUNT_MISMATCH` for both Team A profiles.
-   `mask-loss` produces `ROW_VALUES_MISMATCH` for the Team A agent profile.
-   Team B passes every phase. The receipts record client and server versions
-   and the reports carry the verified agent flags.
+Keep provisioning and cleanup with the authorized owner. Use a reader without
+administrative or object-management rights. See the
+[Snowflake read-only role guidance](https://docs.snowflake.com/en/user-guide/security-access-control-configure#creating-custom-read-only-roles).
+The test verifies the declared context and uses the same checked SQL session
+for the selected query.
 
-Use the [scope and limitations](#scope-and-limitations) when interpreting the
-exercise. Keep connection details, query IDs and raw provider output in restricted
-storage. Share only synthetic examples and approved sanitized result summaries.
+### Configure the existing local connection
 
-### Review in Streamlit and clean up
+Use CPython 3.12 for this route. Install the optional connector for the same
+package revision. For v0.1.0, use the release wheel with its `snowflake` extra:
 
-Deploy or select the [warehouse-runtime viewer](../examples/streamlit/README.md#stored-runs-in-snowflake)
-in the isolated app scope. Ensure its current schema exposes the secure
-`RESULTS_V2` view for this exercise and the app owner has the prescribed
-view and warehouse grants. Use the independent reviewer's ordinary viewer
-role in Snowsight. Select the baseline and each regression by the same run
-ID prefix and attempt, inspect the matching diagnostics in **Test detail**,
-then compare the restored attempt. Retain the app runtime, role and sanitized
-observations with the matching report digests.
+```bash
+.venv/bin/python -m pip install \
+  'baremon-access-regression[snowflake] @ https://github.com/baremonconsulting/baremon-access-regression/releases/download/v0.1.0/baremon_access_regression-0.1.0-py3-none-any.whl#sha256=9c949016728d06d0f004883aeacfd023428c71fc430f4204081f009f44bd97eb'
+```
 
-After review, use the [lab cleanup procedure](../examples/lab/README.md#recovery)
-with `operation=cleanup`, the original run ID, the same approved SHA and
-configuration digest, and `retain_for_viewer=false`. The cleanup receipt
-checks that the reserved run-owned objects are gone and that the foreign
-control is unchanged. For default automated runs, leave
-`retain_for_viewer=false` to clean up after successful readback.
+For a development checkout, use `.venv/bin/python -m pip install '.[snowflake]'`
+from its repository root instead. See the
+[dependency policy](ci-supply-chain.md#dependency-range-policy).
 
-### Add an expectation for another table
+Copy the [profile template](../examples/profiles.toml) and the
+[connection template](../examples/connections.toml) into a new, restricted
+local directory outside the checkout. Use the canonical uppercase
+`ORGANIZATION-ACCOUNT` identifier and the exact expected user, role, warehouse,
+database and schema for your already provisioned reader in both files. Use
+an identity whose declared `user` value works for login and matches the
+user identifier returned by `CURRENT_USER()` in the session. The
+`[profiles.service]` and `[service]` sections correspond to the suite's
+`service` alias. The profile's `user_type = "SERVICE"` declares an expected
+`IS_AGENT_ACTIVATED` value of false for the ordinary direct SQL session. See
+[profiles and session context](snowflake-testing.md#profiles-and-session-context).
 
-In a dedicated test schema, have its owner create the small
-[synthetic items table](../examples/quickstart/setup.sql). Give an existing
-low-privilege test identity `USAGE` on that database and schema and `SELECT`
-on the table. Use a separate named connection for that identity. Install the
-connector extra with `python -m pip install '.[snowflake]'` and configure
-the private profile and connection files as in the
-[CLI guide](snowflake-testing.md#test-a-snowflake-access-suite).
+The connection template contains a placeholder path for the existing private
+key. Keep the real key, passphrase, connection settings and generated reports
+in restricted local storage. Follow the
+[Python connector connection documentation](https://docs.snowflake.com/en/developer-guide/python-connector/python-connector-connect)
+for your installed connector's key-pair configuration. No credentials are
+needed to validate the public templates.
 
-Copy [the suite](../examples/quickstart/items.yaml) and
-[its query](../examples/quickstart/items.sql) into a working directory.
-Choose the profile alias, key, projected column types and expected rows from
-your new synthetic table. Edit the SQL when the columns or table change.
-Update the data and expectation revisions when their inputs change.
-Record what you changed and both CLI outcomes. With the example files and
-the `service` profile pointing to the example table, use these commands.
-Use the path to your copy when validating and running your own expectation.
+### Check the synthetic expectation
+
+Use the reviewed example suite and query on the authorized fixture. For your
+own synthetic table, copy the YAML suite and its referenced SQL file together
+and keep the relative query path valid. Review the table name and projected
+columns in the SQL, and declare the stable keys, column types and exact
+expected values in the suite for the new fixture. Update the declared revisions
+when the fixture or expectations change. Keep protected and personal values out
+of the suite. The [expectation guide](snowflake-testing.md#write-expectations) explains
+the contract.
+
+After preparing the two private files, set `private_dir` to the actual
+restricted directory. The following example assumes the provided `service`
+suite and synthetic items table. The first command checks the local inputs;
+the second requires the approved Snowflake connection and query scope.
 
 ```bash
 private_dir="$HOME/.config/baremon-access-regression"
-baremon-access-regression validate examples/quickstart/items.yaml \
+.venv/bin/baremon-access-regression validate examples/quickstart/items.yaml \
   --profiles "$private_dir/profiles.toml" --connections "$private_dir/connections.toml"
-baremon-access-regression test examples/quickstart/items.yaml \
+.venv/bin/baremon-access-regression test examples/quickstart/items.yaml \
   --profiles "$private_dir/profiles.toml" --connections "$private_dir/connections.toml" \
-  --report-version 2 --report "$private_dir/release-items.json"
+  --report-version 2 --report "$private_dir/items-first.json"
 ```
 
-Record a new report filename on each invocation. Have the schema owner remove
-the synthetic table according to the test environment's cleanup procedure.
+Use the actual paths to your own synthetic suite and configuration. Choose a
+new report filename for every invocation in an existing writable directory
+that meets the [report filesystem requirements](run-report-v1.md#report-output-filesystem).
+Interpret a `PASS` as the selected expectation met in the verified session,
+`FAIL` as a measured mismatch and `ERROR` as an operational or context error.
+Missing terminal outcomes or a run-level error make a suite `INCOMPLETE`.
+The [scope and limitations](snowflake-testing.md#scope-and-limitations) explain
+session verification, exact expectations, sanitized reports and the limits of
+this evidence. Have the schema owner handle the synthetic fixture's cleanup.
+
+## Next steps
+
+- [Write expectations and compare reports](snowflake-testing.md).
+- [Inspect the synthetic reports locally](../examples/streamlit/README.md).
+- Maintainers can follow the separate [release qualification](release-qualification.md)
+  for independent offline and live evidence, lab review and cleanup.

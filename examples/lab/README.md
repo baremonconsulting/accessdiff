@@ -5,7 +5,7 @@ workflow creates a synthetic fixture and a versioned result store in two dedicat
 schemas. It verifies both policies, collects results under three separate
 identities, writes and reads back the reports, and removes the objects made
 for that run. An exercise can retain the verified result store temporarily for
-the [release quickstart's Streamlit review](../../docs/quickstart.md#review-in-streamlit-and-clean-up).
+the [release qualification's Streamlit review](../../docs/release-qualification.md#review-in-streamlit-and-clean-up).
 
 ## One-time setup
 

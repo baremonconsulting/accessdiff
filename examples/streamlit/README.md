@@ -42,8 +42,12 @@ and [the release roadmap](../../docs/roadmap.md).
 
 ## Stored runs in Snowflake
 
-Use Snowflake CLI 3.34.0 with the [project definition](../../snowflake.yml). It
-explicitly selects `SYSTEM$WAREHOUSE_RUNTIME` and places the entry point and
+The v0.1.0 live viewer qualification used Snowflake CLI 3.34.0. For a new
+development candidate, use the
+[reviewed deployment lock](../../docs/ci-supply-chain.md#installation-paths)
+and qualify the viewer in the approved live environment. The current CLI
+3.36.0 lock has offline installation evidence. The
+[project definition](../../snowflake.yml) explicitly selects `SYSTEM$WAREHOUSE_RUNTIME` and places the entry point and
 the [native dependency manifest](environment.yml) at the bundle root. The
 manifest pins Streamlit 1.52.2 from the Snowflake Anaconda channel and uses
 Snowflake's default Python 3.11 for new apps. This is the separately qualified

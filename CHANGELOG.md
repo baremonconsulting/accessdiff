@@ -41,6 +41,9 @@ Development builds on `main` use version `0.2.0.dev0`.
   source distribution.
 - Separate released, unreleased and planned scope in the roadmap and reconcile
   the contributor guide, quickstart and published release references.
+- Separate the user quickstart from maintainer release qualification. Provide a
+  placeholder named connection and verify the single-table example configuration
+  locally. Clarify the historical and current deployment CLI qualification scopes.
 
 ### Verification and maintenance
 

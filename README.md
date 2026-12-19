@@ -51,6 +51,9 @@ pip to verify. GitHub Releases is the default distribution channel. Production
 PyPI publication is deferred. The release includes the wheel, source archive
 and [checksums](docs/release.md#publish-the-same-files).
 
+Continue with the [user quickstart](docs/quickstart.md) for offline suite and
+connection-template validation and a first authorized synthetic-table test.
+
 ## Inspect the results
 
 ![Offline Baremon Access Regression viewer showing one masking regression and two unchanged passing tests](docs/media/masking-regression-v0.1.0.png)
@@ -154,7 +157,7 @@ python3.12 -m venv .venv
 ## Project status
 
 Follow the [roadmap](docs/roadmap.md), [changelog](CHANGELOG.md) and
-[release procedure](docs/release.md). See the [public CLI checks](.github/workflows/public-checks.yml),
+[release procedure](docs/release.md) and [maintainer qualification](docs/release-qualification.md). See the [public CLI checks](.github/workflows/public-checks.yml),
 [offline viewer checks](.github/workflows/offline-streamlit.yml) and
 [warehouse viewer guide](examples/streamlit/README.md#stored-runs-in-snowflake).
 
