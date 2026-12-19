@@ -147,6 +147,7 @@ def check_distributions(directory: Path) -> tuple[Path, Path, str]:
         for name in (
             "docs/run-report-v1.schema.json",
             "docs/run-report-v2.schema.json",
+            "docs/media/masking-regression-v0.1.0.png",
             "docs/trusted-snowflake-ci.md",
             "docs/ci-supply-chain.md",
             *sorted(expected_ci_files),

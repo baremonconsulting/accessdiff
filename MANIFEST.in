@@ -8,6 +8,7 @@ include .github/workflows/lab-lifecycle.yml .github/workflows/lab-phase.yml
 include action.yml .github/scripts/setup-release.sh
 include .streamlit/config.toml
 include docs/*.md docs/run-report-v1.schema.json docs/run-report-v2.schema.json
+include docs/media/masking-regression-v0.1.0.png
 include examples/profiles.toml
 include examples/pilot.py
 include examples/quickstart/setup.sql examples/quickstart/items.yaml examples/quickstart/items.sql
