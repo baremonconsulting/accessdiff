@@ -126,8 +126,9 @@ disposition and supporting evidence on each proposal.
    decision.
 4. Require the complete public checks on the replacement or updated PR.
    The reference and deployment lock job verifies hash-locked installations,
-   dependency consistency, the release package and connector import, and the
-   deployment CLI's version and local command help. It uses separate fresh
+   dependency consistency, offline resolution of the declared connector
+   extra, the release package and connector import, and the deployment CLI's
+   version and local command help. It uses separate fresh
    environments for these installations. The aggregate `Python checks`
    requires this job as well as both endpoint matrices.
 5. Link a superseding PR when closing an outdated proposal. Record the
