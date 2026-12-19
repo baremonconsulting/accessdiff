@@ -3,7 +3,7 @@
 GitHub Releases is the default public distribution channel. Production
 PyPI publication is deferred until a separate release decision.
 
-Use the [quickstart](quickstart.md) for independent verification before
+Use the [release qualification guide](release-qualification.md) for independent verification before
 tagging a release. Record the full source SHA, the exact PASS, planned FAIL
 and restored PASS results for both scenarios, the Streamlit viewer and
 cleanup check, and the custom expectation added during reproduction. Each

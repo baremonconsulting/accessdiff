@@ -33,6 +33,8 @@ The `main` branch builds the development version `0.2.0.dev0`. Changes in this
 version include standalone report assembly and storage, sanitized JUnit output
 for CI, the GitHub setup Action, qualified dependency ranges, expanded public
 CI and updated distribution metadata and documentation.
+The development package also provides bundled starter examples through `init`
+and optional local mismatch diagnostics for the reader's verified test session.
 
 The setup Action currently installs the released v0.1.0 wheel. Follow the
 [Unreleased changelog](../CHANGELOG.md#unreleased) for changes under development.
@@ -41,7 +43,9 @@ PyPI distribution, is planned separately.
 
 ## Planned work
 
-- Additional CI integrations, aggregate expectations and scheduled live checks.
+- Additional CI integrations and scheduled live checks.
+- Implement the [proposed aggregate and range expectation contract](aggregate-expectations-design.md)
+  after design review and separate implementation qualification.
 - A coverage study with an external team to inform priorities.
 - End-to-end testing of queries actually executed by a Cortex Agent, subject to
   its own acceptance criteria.

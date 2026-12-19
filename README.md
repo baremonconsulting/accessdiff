@@ -51,6 +51,9 @@ pip to verify. GitHub Releases is the default distribution channel. Production
 PyPI publication is deferred. The release includes the wheel, source archive
 and [checksums](docs/release.md#publish-the-same-files).
 
+Continue with the [user quickstart](docs/quickstart.md) for offline suite and
+connection-template validation and a first authorized synthetic-table test.
+
 ## Inspect the results
 
 ![Offline Baremon Access Regression viewer showing one masking regression and two unchanged passing tests](docs/media/masking-regression-v0.1.0.png)
@@ -140,7 +143,8 @@ The `main` branch builds `0.2.0.dev0`. Use a separate checkout and virtual
 environment to try its unreleased features. These include the standalone
 `merge` and `store` commands for [trusted CI report pipelines](docs/snowflake-testing.md#assemble-and-store-reports-from-separate-ci-jobs),
 the sanitized [`junit` XML export](docs/snowflake-testing.md#export-junit-xml-for-ci)
-and the [GitHub setup Action](docs/github-action.md). The Action currently
+and [private local mismatch details](docs/snowflake-testing.md#inspect-a-mismatch-locally),
+as well as the [GitHub setup Action](docs/github-action.md). The Action currently
 installs the verified v0.1.0 wheel and uses the released command set.
 
 ```bash
@@ -151,10 +155,15 @@ python3.12 -m venv .venv
 .venv/bin/baremon-access-regression --version
 ```
 
+After installing a development build, `baremon-access-regression init starter`
+creates a new directory with the bundled synthetic suite, configuration
+templates and report examples. The [user quickstart](docs/quickstart.md)
+describes the package-only offline walkthrough.
+
 ## Project status
 
 Follow the [roadmap](docs/roadmap.md), [changelog](CHANGELOG.md) and
-[release procedure](docs/release.md). See the [public CLI checks](.github/workflows/public-checks.yml),
+[release procedure](docs/release.md) and [maintainer qualification](docs/release-qualification.md). See the [public CLI checks](.github/workflows/public-checks.yml),
 [offline viewer checks](.github/workflows/offline-streamlit.yml) and
 [warehouse viewer guide](examples/streamlit/README.md#stored-runs-in-snowflake).
 

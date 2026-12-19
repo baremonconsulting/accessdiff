@@ -16,6 +16,11 @@ Development builds on `main` use version `0.2.0.dev0`.
   access deviations, operational errors, skipped tests and incomplete runs
   as distinct CI outcomes.
 - Check documentation links and anchors as part of the public CI gate.
+- Export a synthetic starter suite, configuration templates and versioned
+  report examples from an installed package with `init`.
+- Offer explicit local mismatch diagnostics for an authorized reader, with
+  keys and differing column names and a separate option for compared values.
+  Preserve the sanitized V1 and V2 report contract.
 
 ### Changed
 
@@ -41,6 +46,11 @@ Development builds on `main` use version `0.2.0.dev0`.
   source distribution.
 - Separate released, unreleased and planned scope in the roadmap and reconcile
   the contributor guide, quickstart and published release references.
+- Separate the user quickstart from maintainer release qualification. Provide a
+  placeholder named connection and verify the single-table example configuration
+  locally. Clarify the historical and current deployment CLI qualification scopes.
+- Document the proposed aggregate and range expectation contract, including
+  precision, synthetic examples and boundary verification for future implementation.
 
 ### Verification and maintenance
 

@@ -9,7 +9,8 @@ include action.yml .github/scripts/setup-release.sh
 include .streamlit/config.toml
 include docs/*.md docs/run-report-v1.schema.json docs/run-report-v2.schema.json
 include docs/media/masking-regression-v0.1.0.png
-include examples/profiles.toml
+include examples/profiles.toml examples/connections.toml
+recursive-include src/baremon_access_regression/example_data *.toml *.yaml *.sql *.json
 include examples/pilot.py
 include examples/quickstart/setup.sql examples/quickstart/items.yaml examples/quickstart/items.sql
 include examples/lab/*.py examples/lab/README.md examples/lab/config.example.toml
@@ -27,7 +28,7 @@ include examples/streamlit/README.md examples/streamlit/*.py
 include examples/streamlit/.python-version examples/streamlit/environment.yml examples/streamlit/requirements.in examples/streamlit/requirements.txt examples/streamlit/style.css
 include tests/check_public_artifacts.py tests/check_complexity.py tests/check_dependency_bounds.py tests/test_report_pipeline.py tests/requirements-*.txt tests/requirements-*.in
 include tests/test_compare.py tests/test_diff_command.py tests/test_report_commands.py
-include tests/test_junit_command.py
+include tests/test_junit_command.py tests/test_init_command.py
 include tests/docs/*.py
 # The maintainer helper is excluded, including its automatically discovered test.
 exclude tests/test_streamlit_deployment.py

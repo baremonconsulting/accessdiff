@@ -51,6 +51,7 @@ from baremon_access_regression.runner import (
     validate_run,
 )
 from baremon_access_regression.session import connect_profile, verify_context
+from baremon_access_regression.starter import create_examples
 from baremon_access_regression.suite import SuiteError, load_suite
 
 
@@ -125,6 +126,22 @@ def check_profiles(path: Path) -> int:
         return 2
 
     print(f"Profile definitions checked locally: {count}")
+    return 0
+
+
+def init_examples(path: Path) -> int:
+    try:
+        create_examples(path)
+    except FileExistsError:
+        print("ERROR init — destination already exists", file=sys.stderr)
+        return 2
+    except OSError:
+        print("ERROR init — could not create the example directory", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        print("ERROR init interrupted", file=sys.stderr)
+        return 2
+    print("Created synthetic starter examples.")
     return 0
 
 
@@ -440,6 +457,10 @@ def main(argv: list[str] | None = None) -> int:
         "check-profiles", help="check the shape of a profile file locally"
     )
     check.add_argument("path", type=Path, help="path to a TOML profile file")
+    initialize = commands.add_parser(
+        "init", help="create a new directory with bundled synthetic examples"
+    )
+    initialize.add_argument("path", type=Path, help="new example directory")
     validate = commands.add_parser(
         "validate", help="validate a suite and its run configuration locally"
     )
@@ -469,6 +490,11 @@ def main(argv: list[str] | None = None) -> int:
         "--include-query-ids",
         action="store_true",
         help="include query IDs in an internal report",
+    )
+    test.add_argument(
+        "--local-details",
+        choices=("keys", "values"),
+        help="private local mismatch details (keys, or keys and explicit compared values)",
     )
     diff = commands.add_parser("diff", help="compare two sanitized run reports locally")
     diff.add_argument("baseline", type=Path, help="baseline JSON report")
@@ -524,6 +550,7 @@ def main(argv: list[str] | None = None) -> int:
             args.connections,
             args.query_tag,
             report=report,
+            detail_mode=args.local_details,
         )
     if args.command == "validate":
         return validate_configuration(args)
@@ -535,4 +562,6 @@ def main(argv: list[str] | None = None) -> int:
         return merge_reports(merge, args)
     if args.command == "store":
         return store_assembled_report(store, args)
+    if args.command == "init":
+        return init_examples(args.path)
     return check_profiles(args.path)

@@ -1,0 +1,12 @@
+# Placeholder named connection for the synthetic items suite.
+# Copy outside the checkout and use the matching, pre-provisioned reader.
+# Keep private keys and any passphrase in restricted local storage.
+[service]
+account = "EXAMPLE_ORG-EXAMPLE_ACCOUNT"
+user = "EXAMPLE_SERVICE"
+role = "EXAMPLE_READER"
+warehouse = "EXAMPLE_WAREHOUSE"
+database = "EXAMPLE_DATABASE"
+schema = "EXAMPLE_SCHEMA"
+authenticator = "SNOWFLAKE_JWT"
+private_key_file = "/path/to/existing-private-key.p8"

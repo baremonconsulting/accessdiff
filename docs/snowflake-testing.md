@@ -8,6 +8,9 @@ For development, install from the checkout that corresponds to your intended
 revision and use the matching
 [supported environment](../README.md#supported-environments).
 
+For a first single-table test and local template validation, start with the
+[user quickstart](quickstart.md).
+
 Use the isolated [manual reference fixture](../examples/reference/README.md)
 for this example. Install from the repository root. Add the `snowflake`
 extra to run tests in Snowflake. The
@@ -78,7 +81,9 @@ provisioning the lab. See [Snowflake agent identity](https://docs.snowflake.com/
 and [IS_AGENT_ACTIVATED](https://docs.snowflake.com/en/sql-reference/functions/is_agent_activated).
 
 For local key-pair authentication, give each connection its own named section
-in `connections.toml`, with the same alias as the corresponding profile.
+in `connections.toml`, with the same alias as the corresponding profile. The
+[placeholder connection template](../examples/connections.toml) matches the
+ordinary `service` profile used by the single-table quickstart.
 Check the suite and its run configuration locally before connecting. The
 `validate` command reads the suite, its referenced SQL and the selected
 profiles. When supplied, it checks that the named connections match those
@@ -114,6 +119,10 @@ parameterized fixture and configuration. It uses `SNOWFLAKE_REGRESSION_LAB_CONFI
 The prepared reference workflow uses `SNOWFLAKE_REFERENCE_PROFILE_TOML`.
 
 ## Write expectations
+
+A separate [aggregate and range expectation design](aggregate-expectations-design.md)
+describes a proposed future suite version. The current suite reader accepts
+the existing exact-row and denial expectations.
 
 A v2 suite declares data, expectations and baseline policy revisions and a
 non-empty list of tests. Use a reviewed `SELECT` or `WITH` statement in each
@@ -404,6 +413,40 @@ Run the offline projection tests from the development checkout with the
 ```bash
 python -m unittest discover -s tests -p test_junit_command.py -v
 ```
+
+## Inspect a mismatch locally
+
+The development CLI offers a private diagnostic mode for an authorized
+operator working with a synthetic fixture and a separately configured named
+local connection. Use `--local-details keys` on the existing local `test`
+invocation to see the keys absent from the returned sample, unexpected and
+duplicate keys, and names of differing columns for matched keys. Column-name
+mismatches also identify missing, unexpected and duplicate column names.
+
+Choose `--local-details values` explicitly if the operator needs the compared
+expected and returned values of differing cells with an unambiguous matching
+key. An invalid returned value type is described without echoing that value.
+Unexpected rows are identified by their keys. The mode uses only the rows
+already fetched by the test. When the expected-row-count-plus-one sentinel
+is reached, the diagnostic describes the bounded sample and the full set of
+missing or excess keys remains unverified. A success with an expected denial
+does not fetch rows for display. Operational errors retain their sanitized
+diagnostic.
+
+The details appear on standard error in addition to the ordinary CLI status.
+An unavailable diagnostic stream leaves the measured result intact.
+For example, a synthetic mismatch in an item label can show differing column
+`LABEL` for key `(1,)`. The explicit values mode can also show the synthetic
+expected label and its differing returned value. This information may be
+sensitive, including the key values in the keys mode. Use the mode in a
+restricted local terminal or protect any captured output. The CLI requires a
+named local connection and rejects the mode when `GITHUB_ACTIONS=true` or
+`CI=true` or `CI=1` is set. Keep captured details out
+of public logs, report artifacts, shared CI jobs and the repository.
+
+Both modes preserve the usual test outcome, exit status, query scope and
+sanitized [V1](run-report-v1.md) and [V2](run-report-v2.md) JSON report contract.
+Use the ordinary test mode for CI and report generation.
 
 ## Compare two reports
 

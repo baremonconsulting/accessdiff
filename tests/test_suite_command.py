@@ -20,7 +20,9 @@ import yaml
 
 from baremon_access_regression.cli import main
 from baremon_access_regression.report import tool_version
+from baremon_access_regression.runner import evaluate_result
 from baremon_access_regression.session import CONTEXT_SQL
+from baremon_access_regression.suite import Case
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 REFERENCE = EXAMPLES / "reference"
@@ -137,11 +139,12 @@ class SuiteCommandTests(unittest.TestCase):
         self.cursors.setdefault(name, []).append(cursor)
         return cursor
 
-    def invoke(self, *args):
+    def invoke_raw(self, *args, environment=None):
         env = {
             "ACTIONS_ID_TOKEN_REQUEST_URL": "https://example.actions.githubusercontent.com/token",
             "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "PRIVATE_REQUEST_CREDENTIAL",
         }
+        env.update(environment or {})
         snowflake = ModuleType("snowflake")
         connector = ModuleType("snowflake.connector")
         snowflake.connector = connector
@@ -163,7 +166,11 @@ class SuiteCommandTests(unittest.TestCase):
                 ["test", str(self.suite), "--profiles", str(self.profiles), *args]
             )
         self.token_request = token_request
-        output = stdout.getvalue() + stderr.getvalue()
+        return status, stdout.getvalue(), stderr.getvalue()
+
+    def invoke(self, *args):
+        status, stdout, stderr = self.invoke_raw(*args)
+        output = stdout + stderr
         for value in (
             ACCOUNT,
             *IDENTITIES.values(),
@@ -1003,6 +1010,280 @@ class SuiteCommandTests(unittest.TestCase):
                     report["results"][0]["diagnostic"], expected_diagnostic
                 )
                 self.assertNotIn("PRIVATE_VALUE", json.dumps(report))
+
+    def local_options(self, mode, version, name):
+        connections = self.directory / "local-connections.toml"
+        connections.write_text(
+            '[a_service]\nuser = "EXAMPLE_SERVICE"\n', encoding="utf-8"
+        )
+        report = self.directory / f"{name}.json"
+        args = [
+            "--profile",
+            "a_service",
+            "--connections",
+            str(connections),
+            "--report",
+            str(report),
+            "--report-version",
+            str(version),
+            "--run-id",
+            "local-example",
+        ]
+        if mode is not None:
+            args.extend(["--local-details", mode])
+        return args, report
+
+    def local_run(self, mode, version, name):
+        args, report = self.local_options(mode, version, name)
+        code, stdout, stderr = self.invoke_raw(*args)
+        self.token_request.assert_not_called()
+        content = report.read_text(encoding="utf-8")
+        self.assertEqual(report.stat().st_mode & 0o777, 0o600)
+        for value in (
+            ACCOUNT,
+            *IDENTITIES.values(),
+            PROFILE["role"],
+            PROFILE["warehouse"],
+            PROFILE["database"],
+            PROFILE["schema"],
+            "PRIVATE_",
+            "SELECT",
+            "A-001",
+            "A-002",
+            "A-003",
+            "A-004",
+            "synthetic-",
+            "***MASKED***",
+        ):
+            self.assertNotIn(value, content)
+        for value in (
+            ACCOUNT,
+            *IDENTITIES.values(),
+            "PRIVATE_REQUEST_CREDENTIAL",
+            "PRIVATE_ID_TOKEN",
+        ):
+            self.assertNotIn(value, stdout + stderr)
+        return code, stdout, stderr, json.loads(content)
+
+    def test_local_modes_preserve_legacy_outcome_and_both_report_versions(self):
+        self.rows["a_service"] = [
+            ("A-001", "synthetic-changed"),
+            ("A-003", "synthetic-extra-value"),
+        ]
+        for version in (1, 2):
+            with self.subTest(version=version):
+                default = self.local_run(None, version, f"default-{version}")
+                keys = self.local_run("keys", version, f"keys-{version}")
+                values = self.local_run("values", version, f"values-{version}")
+                self.assertEqual((default[0], keys[0], values[0]), (1, 1, 1))
+                self.assertEqual(default[1], keys[1])
+                self.assertEqual(default[1], values[1])
+                self.assertEqual(default[2], "")
+                for result in (default, keys, values):
+                    self.assertEqual(
+                        result[3]["results"][0]["diagnostic"], "TICKET_IDS_MISMATCH"
+                    )
+                    # The other planned profiles were not selected.
+                    self.assertEqual(result[3]["status"], "INCOMPLETE")
+                    result[3].pop("started_at", None)
+                    result[3].pop("finished_at", None)
+                self.assertEqual(default[3], keys[3])
+                self.assertEqual(default[3], values[3])
+                for output in (keys[2], values[2]):
+                    self.assertIn(
+                        "Missing keys in returned sample: [('A-002',)]", output
+                    )
+                    self.assertIn("Unexpected keys observed: [('A-003',)]", output)
+                    self.assertIn(
+                        "Key ('A-001',) — differing columns: ['CONTACT_VALUE']", output
+                    )
+                    self.assertNotIn("synthetic-extra-value", output)
+                self.assertNotIn("synthetic-a-one", keys[2])
+                self.assertNotIn("synthetic-changed", keys[2])
+                self.assertIn(
+                    "expected 'synthetic-a-one', observed 'synthetic-changed'",
+                    values[2],
+                )
+                cursor = self.cursors["a_service"][-1]
+                cursor.fetchmany.assert_called_once_with(3)
+                cursor.fetchall.assert_not_called()
+
+    def test_named_local_details_preserve_composite_keys_and_escape_values(self):
+        expectation = {
+            "kind": "rows",
+            "columns": {"TEAM": "string", "ITEM": "integer", "LABEL": "string"},
+            "key": ["TEAM", "ITEM"],
+            "rows": [
+                {"TEAM": "A", "ITEM": 1, "LABEL": None},
+                {"TEAM": "A", "ITEM": 2, "LABEL": "synthetic-label"},
+            ],
+        }
+        self.general_suite(self.named_test("a_service", expectation))
+        self.descriptions["a_service"] = ("LABEL", "ITEM", "TEAM")
+        self.rows["a_service"] = [
+            ("synthetic\n\x1bchanged", 1, "A"),
+            ("synthetic-extra", 3, "A"),
+        ]
+        code, stdout, stderr, report = self.local_run("values", 2, "composite")
+        self.assertEqual((code, report["status"]), (1, "FAIL"))
+        self.assertIn("ROW_KEYS_MISMATCH", json.dumps(report))
+        self.assertIn("Missing keys in returned sample: [('A', 2)]", stderr)
+        self.assertIn("Unexpected keys observed: [('A', 3)]", stderr)
+        self.assertIn("Key ('A', 1) — differing columns: ['LABEL']", stderr)
+        self.assertIn("expected None, observed 'synthetic\\n\\x1bchanged'", stderr)
+        self.assertNotIn("\x1b", stderr)
+        self.assertNotIn("synthetic-extra", stderr + stdout)
+
+    def test_local_details_only_describe_the_overflow_sample(self):
+        self.rows["a_service"] = [
+            ("A-001", "synthetic-a-one"),
+            ("A-003", "synthetic-three"),
+            ("A-004", "synthetic-four"),
+            ("A-002", "synthetic-a-two"),
+        ]
+        code, _, stderr, report = self.local_run("keys", 1, "overflow")
+        self.assertEqual(
+            (code, report["results"][0]["diagnostic"]), (1, "ROW_COUNT_MISMATCH")
+        )
+        self.assertIn("bounded returned sample", stderr)
+        self.assertIn("Unexpected keys observed: [('A-003',), ('A-004',)]", stderr)
+        self.assertIn("Missing keys in returned sample: [('A-002',)]", stderr)
+        self.assertNotIn("synthetic-a-two", stderr)
+        self.assertNotIn("synthetic-four", stderr)
+        cursor = self.cursors["a_service"][-1]
+        cursor.fetchmany.assert_called_once_with(3)
+        cursor.fetchall.assert_not_called()
+
+    def test_named_local_details_handle_duplicates_columns_and_types(self):
+        expected = {
+            "kind": "rows",
+            "columns": {"ITEM": "integer", "LABEL": "string"},
+            "key": ["ITEM"],
+            "rows": [
+                {"ITEM": 1, "LABEL": None},
+                {"ITEM": 2, "LABEL": "synthetic-label"},
+            ],
+        }
+        self.general_suite(self.named_test("a_service", expected))
+        cases = (
+            (
+                ("ITEM", "LABEL"),
+                [(1, None), (1, "ambiguous")],
+                "ROW_KEYS_MISMATCH",
+                "Duplicate keys observed: [(1,)]",
+            ),
+            (
+                ("ITEM", "UNKNOWN"),
+                [(1, None), (2, "example")],
+                "COLUMN_NAMES_MISMATCH",
+                "Missing columns: ['LABEL']",
+            ),
+            (
+                ("ITEM", "ITEM"),
+                [(1, None), (2, "example")],
+                "COLUMN_NAMES_MISMATCH",
+                "Duplicate columns: ['ITEM']",
+            ),
+            (
+                ("ITEM", "LABEL"),
+                [(True, None), (2, "synthetic-label")],
+                "ROW_VALUES_MISMATCH",
+                "Rows with an invalid shape or key type: 1",
+            ),
+            (
+                ("ITEM", "LABEL"),
+                [(1, ["PRIVATE_RAW_VALUE"]), (2, "synthetic-label")],
+                "ROW_VALUES_MISMATCH",
+                "expected None, observed <unexpected type>",
+            ),
+            (
+                ("ITEM", "LABEL"),
+                [(1,)],
+                "ROW_COUNT_MISMATCH",
+                "Rows with an invalid shape or key type: 1",
+            ),
+        )
+        for index, (description, rows, diagnostic, detail) in enumerate(cases):
+            with self.subTest(diagnostic=diagnostic, index=index):
+                self.descriptions["a_service"] = description
+                self.rows["a_service"] = rows
+                code, _, stderr, report = self.local_run("values", 2, f"detail-{index}")
+                self.assertEqual(
+                    (code, report["results"][0]["diagnostic"]), (1, diagnostic)
+                )
+                self.assertIn(detail, stderr)
+                self.assertNotIn("PRIVATE_RAW_VALUE", stderr)
+                if index == 0:
+                    self.assertNotIn("ambiguous", stderr)
+
+    def test_local_details_require_named_connections_outside_ci(self):
+        status, _, stderr = self.invoke_raw("--local-details", "values")
+        self.assertEqual(status, 2)
+        self.assertIn(
+            "local details require a named local connection outside CI", stderr
+        )
+        self.connect.assert_not_called()
+        for marker in ("GITHUB_ACTIONS", "CI"):
+            with self.subTest(marker=marker):
+                args, _ = self.local_options("keys", 1, f"ci-{marker}")
+                status, _, stderr = self.invoke_raw(*args, environment={marker: "true"})
+                self.assertEqual(status, 2)
+                self.assertIn(
+                    "local details require a named local connection outside CI", stderr
+                )
+                self.connect.assert_not_called()
+
+    def test_local_details_never_fetch_an_unexpectedly_successful_denial(self):
+        self.general_suite(self.named_test("a_service", {"kind": "denied"}))
+        code, _, stderr, report = self.local_run("values", 2, "denial")
+        self.assertEqual(
+            (code, report["results"][0]["diagnostic"]), (1, "UNEXPECTED_ACCESS")
+        )
+        self.assertEqual(stderr, "")
+        self.cursors["a_service"][-1].fetchmany.assert_not_called()
+
+    def test_local_details_do_not_disclose_execution_errors(self):
+        self.execution_error = "a_service"
+        code, stdout, stderr, report = self.local_run("values", 2, "query-error")
+        self.assertEqual((code, report["results"][0]["diagnostic"]), (2, "QUERY_ERROR"))
+        self.assertNotIn("LOCAL DETAILS", stderr)
+        self.assertNotIn("PRIVATE_SQL_OR_SECRET_MARKER", stdout + stderr)
+        self.cursors["a_service"][-1].fetchmany.assert_not_called()
+
+    def test_display_failure_preserves_the_measured_deviation(self):
+        self.rows["a_service"] = []
+        with patch(
+            "baremon_access_regression.diagnostics._describe",
+            side_effect=RuntimeError("PRIVATE_DIAG_FAILURE"),
+        ):
+            code, _, stderr, report = self.local_run("values", 1, "display-failure")
+        self.assertEqual(
+            (code, report["results"][0]["diagnostic"]), (1, "ROW_COUNT_MISMATCH")
+        )
+        self.assertIn("LOCAL DETAILS", stderr)
+        self.assertIn("unavailable", stderr)
+        self.assertNotIn("PRIVATE_DIAG_FAILURE", stderr)
+
+    def test_missing_or_unwritable_local_stream_keeps_details_private(self):
+        case = Case("synthetic", "service", "SELECT 1", {"item": "synthetic-expected"})
+        closed = io.StringIO()
+        closed.close()
+        failing = Mock()
+        failing.write.side_effect = RuntimeError("PRIVATE_STREAM_ERROR")
+        for stream in (None, closed, failing):
+            with self.subTest(stream=type(stream).__name__):
+                cursor = Mock()
+                cursor.description = ("TICKET_ID", "CONTACT_VALUE")
+                cursor.fetchmany.return_value = [("item", "synthetic-observed")]
+                stdout = io.StringIO()
+                with redirect_stdout(stdout), patch.object(sys, "stderr", stream):
+                    result = evaluate_result(
+                        case, cursor, "10.44.101", None, detail_mode="values"
+                    )
+                self.assertEqual(result, "CONTACT_VALUE_MISMATCH")
+                self.assertEqual(stdout.getvalue(), "")
+                cursor.fetchmany.assert_called_once_with(2)
+                cursor.fetchall.assert_not_called()
 
     def test_confirmed_denial_and_success_are_distinct_outcomes(self):
         rows = {

@@ -18,6 +18,8 @@ from jsonschema import Draft202012Validator
 from packaging.requirements import Requirement
 from referencing import Registry
 
+from baremon_access_regression.starter import EXAMPLE_FILES
+
 ROOT = Path(__file__).resolve().parents[1]
 REPORT_EXAMPLES = ROOT / "examples/reports"
 
@@ -118,9 +120,34 @@ def check_distributions(directory: Path) -> tuple[Path, Path, str]:
         }
         check_metadata(archive.read(metadata_path), license_bodies, project)
         archive.getinfo("baremon_access_regression/py.typed")
+        resource_prefix = "baremon_access_regression/example_data/"
+        bundled = {
+            name.removeprefix(resource_prefix)
+            for name in archive.namelist()
+            if name.startswith(resource_prefix) and not name.endswith("/")
+        }
+        if bundled != set(EXAMPLE_FILES):
+            raise ValueError("Unexpected bundled starter files in the wheel")
+        for name in EXAMPLE_FILES:
+            if (
+                archive.read(resource_prefix + name)
+                != (ROOT / "examples" / name).read_bytes()
+            ):
+                raise ValueError(f"Wheel starter file differs from its example: {name}")
 
     with tarfile.open(sdist) as archive:
         directory_name = sdist.name.removesuffix(".tar.gz")
+        for name in EXAMPLE_FILES:
+            resource = archive.extractfile(
+                f"{directory_name}/src/baremon_access_regression/example_data/{name}"
+            )
+            if (
+                resource is None
+                or resource.read() != (ROOT / "examples" / name).read_bytes()
+            ):
+                raise ValueError(
+                    f"Source starter file differs from its example: {name}"
+                )
         archive.getmember(f"{directory_name}/src/baremon_access_regression/py.typed")
         archive.getmember(f"{directory_name}/examples/pilot.py")
         expected_ci_files = {
@@ -153,6 +180,7 @@ def check_distributions(directory: Path) -> tuple[Path, Path, str]:
             *sorted(expected_ci_files),
             "action.yml",
             "tests/check_complexity.py",
+            "tests/test_init_command.py",
             "tests/check_dependency_bounds.py",
             "tests/requirements-reference-min.in",
             "tests/requirements-reference-min.txt",
@@ -179,6 +207,10 @@ def check_distributions(directory: Path) -> tuple[Path, Path, str]:
             "examples/streamlit/requirements.txt",
             "docs/migration.md",
             "examples/lab/config.example.toml",
+            "docs/quickstart.md",
+            "docs/release-qualification.md",
+            "docs/aggregate-expectations-design.md",
+            "examples/connections.toml",
             "examples/quickstart/setup.sql",
             "examples/quickstart/items.yaml",
             "examples/quickstart/items.sql",
@@ -260,6 +292,7 @@ def check_installed_cli(
         junit_report = REPORT_EXAMPLES / "v2/pass.json"
         console_xml = env / "console-junit.xml"
         module_xml = env / "module-junit.xml"
+        generated = env / "starter"
         write_reference_profiles(profiles_path)
         validate = [
             "validate",
@@ -296,6 +329,16 @@ def check_installed_cli(
             ],
             [python, "-m", "pip", "check"],
             [cli, "check-profiles", ROOT / "examples/profiles.toml"],
+            [cli, "init", generated],
+            [
+                cli,
+                "validate",
+                generated / "quickstart/items.yaml",
+                "--profiles",
+                generated / "profiles.toml",
+                "--connections",
+                generated / "connections.toml",
+            ],
             [cli, *validate],
             [python, "-m", "baremon_access_regression", *validate],
             [cli, "test", "--help"],
@@ -332,10 +375,39 @@ def check_installed_cli(
                     "test_report_pipeline.py",
                     "test_diff_command.py",
                     "test_junit_command.py",
+                    "test_init_command.py",
                 )
             ),
         ):
             subprocess.run(command, cwd=env, env=process_env, check=True)
+        for name in EXAMPLE_FILES:
+            if (generated / name).read_bytes() != (
+                ROOT / "examples" / name
+            ).read_bytes():
+                raise ValueError(
+                    f"Exported starter file differs from its example: {name}"
+                )
+        for report_name, expected in (
+            ("pass.json", 0),
+            ("mask-loss.json", 1),
+            ("error.json", 2),
+        ):
+            result = subprocess.run(
+                [
+                    cli,
+                    "diff",
+                    generated / "reports/v2/pass.json",
+                    generated / "reports/v2" / report_name,
+                ],
+                cwd=env,
+                env=process_env,
+                check=False,
+            )
+            if result.returncode != expected:
+                raise ValueError(
+                    f"Unexpected starter comparison exit status: {report_name}"
+                )
+        print("Verified installed starter files and offline comparisons")
         if console_xml.read_bytes() != module_xml.read_bytes():
             raise ValueError("Installed CLI entry points produced different JUnit XML")
         for command in (

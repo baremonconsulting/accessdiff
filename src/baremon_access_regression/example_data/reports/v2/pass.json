@@ -1,0 +1,81 @@
+{
+  "schema_version": 2,
+  "visibility": "sanitized",
+  "run_id": "example-pass",
+  "attempt": 2,
+  "tool": {
+    "version": "0.1.0.dev0",
+    "revision": "0123456789abcdef0123456789abcdef01234567"
+  },
+  "revisions": {
+    "data": "data-v1",
+    "expectations": "expectations-v1",
+    "baseline_policy": "team-visibility-v1",
+    "policy": "team-visibility-v1",
+    "context": "example-profiles-v1"
+  },
+  "required_profiles": [
+    "a_agent",
+    "a_service",
+    "b_service"
+  ],
+  "selected_profile": null,
+  "complete": true,
+  "status": "PASS",
+  "run_error": null,
+  "started_at": "2026-01-02T03:04:05.000000Z",
+  "finished_at": "2026-01-02T03:04:06.000000Z",
+  "results": [
+    {
+      "test_id": "a_service_tickets",
+      "profile": "a_service",
+      "status": "PASS",
+      "diagnostic": null,
+      "context": {
+        "verified": true,
+        "secondary_roles_disabled": true,
+        "agent_activated": false
+      },
+      "query_id": null,
+      "runtime": {
+        "python": "3.12.16",
+        "connector": "5.3.0",
+        "snowflake": "10.44.101"
+      }
+    },
+    {
+      "test_id": "a_agent_tickets",
+      "profile": "a_agent",
+      "status": "PASS",
+      "diagnostic": null,
+      "context": {
+        "verified": true,
+        "secondary_roles_disabled": true,
+        "agent_activated": true
+      },
+      "query_id": null,
+      "runtime": {
+        "python": "3.12.16",
+        "connector": "5.3.0",
+        "snowflake": "10.44.101"
+      }
+    },
+    {
+      "test_id": "b_service_tickets",
+      "profile": "b_service",
+      "status": "PASS",
+      "diagnostic": null,
+      "context": {
+        "verified": true,
+        "secondary_roles_disabled": true,
+        "agent_activated": false
+      },
+      "query_id": null,
+      "runtime": {
+        "python": "3.12.16",
+        "connector": "5.3.0",
+        "snowflake": "10.44.101"
+      }
+    }
+  ]
+}
