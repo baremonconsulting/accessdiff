@@ -434,6 +434,7 @@ does not fetch rows for display. Operational errors retain their sanitized
 diagnostic.
 
 The details appear on standard error in addition to the ordinary CLI status.
+An unavailable diagnostic stream leaves the measured result intact.
 For example, a synthetic mismatch in an item label can show differing column
 `LABEL` for key `(1,)`. The explicit values mode can also show the synthetic
 expected label and its differing returned value. This information may be

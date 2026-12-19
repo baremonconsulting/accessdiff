@@ -20,7 +20,9 @@ import yaml
 
 from baremon_access_regression.cli import main
 from baremon_access_regression.report import tool_version
+from baremon_access_regression.runner import evaluate_result
 from baremon_access_regression.session import CONTEXT_SQL
+from baremon_access_regression.suite import Case
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 REFERENCE = EXAMPLES / "reference"
@@ -1137,7 +1139,7 @@ class SuiteCommandTests(unittest.TestCase):
             ("A-001", "synthetic-a-one"),
             ("A-003", "synthetic-three"),
             ("A-004", "synthetic-four"),
-            ("A-NOT-FETCHED", "synthetic-unseen"),
+            ("A-002", "synthetic-a-two"),
         ]
         code, _, stderr, report = self.local_run("keys", 1, "overflow")
         self.assertEqual(
@@ -1145,7 +1147,8 @@ class SuiteCommandTests(unittest.TestCase):
         )
         self.assertIn("bounded returned sample", stderr)
         self.assertIn("Unexpected keys observed: [('A-003',), ('A-004',)]", stderr)
-        self.assertNotIn("A-NOT-FETCHED", stderr)
+        self.assertIn("Missing keys in returned sample: [('A-002',)]", stderr)
+        self.assertNotIn("synthetic-a-two", stderr)
         self.assertNotIn("synthetic-four", stderr)
         cursor = self.cursors["a_service"][-1]
         cursor.fetchmany.assert_called_once_with(3)
@@ -1260,6 +1263,27 @@ class SuiteCommandTests(unittest.TestCase):
         self.assertIn("LOCAL DETAILS", stderr)
         self.assertIn("unavailable", stderr)
         self.assertNotIn("PRIVATE_DIAG_FAILURE", stderr)
+
+    def test_missing_or_unwritable_local_stream_keeps_details_private(self):
+        case = Case("synthetic", "service", "SELECT 1", {"item": "synthetic-expected"})
+        closed = io.StringIO()
+        closed.close()
+        failing = Mock()
+        failing.write.side_effect = RuntimeError("PRIVATE_STREAM_ERROR")
+        for stream in (None, closed, failing):
+            with self.subTest(stream=type(stream).__name__):
+                cursor = Mock()
+                cursor.description = ("TICKET_ID", "CONTACT_VALUE")
+                cursor.fetchmany.return_value = [("item", "synthetic-observed")]
+                stdout = io.StringIO()
+                with redirect_stdout(stdout), patch.object(sys, "stderr", stream):
+                    result = evaluate_result(
+                        case, cursor, "10.44.101", None, detail_mode="values"
+                    )
+                self.assertEqual(result, "CONTACT_VALUE_MISMATCH")
+                self.assertEqual(stdout.getvalue(), "")
+                cursor.fetchmany.assert_called_once_with(2)
+                cursor.fetchall.assert_not_called()
 
     def test_confirmed_denial_and_success_are_distinct_outcomes(self):
         rows = {

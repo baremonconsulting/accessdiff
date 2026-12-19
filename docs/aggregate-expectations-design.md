@@ -134,8 +134,9 @@ have finite binary precision and aggregation can accumulate rounding error.
 Choose a domain-justified explicit interval before testing the candidate.
 See [Snowflake numeric types](https://docs.snowflake.com/en/sql-reference/data-types-numeric).
 
-Malformed predicate syntax, mixed endpoint types, non-finite endpoints,
-inverted intervals, duplicate expected keys and unsupported column types are
+Malformed predicate syntax, endpoints that do not decode to the declared metric
+type, non-finite endpoints, inverted intervals, duplicate expected keys after
+typed decoding, and unsupported column types are
 configuration errors detected locally before connecting. A successfully
 returned value with the wrong type, an unexpected NULL, a non-finite value or
 a value outside its declared interval is a measured value mismatch. Invalid
@@ -175,10 +176,13 @@ evaluator, CLI and sanitized reports together.
 | Float one representable step outside either endpoint | FAIL, value mismatch |
 | Boolean for integer, binary float for decimal, NaN, infinity, unexpected NULL | FAIL, value mismatch |
 | Scalar empty-input row with count 0 and sum NULL explicitly expected | PASS |
+| Explicit NULL group key with all metric inputs NULL, matching row count, non-NULL count 0 and total NULL | PASS |
 | Missing scalar row, extra group, duplicate group key, missing group or wrong named column | FAIL under the existing structural mismatch category |
 | Explicit empty grouped result, with a matching empty actual result | PASS |
 | More groups than expected | FAIL after the expected-count-plus-one fetch; no additional fetch |
-| Inverted endpoints, NULL endpoints, unknown predicate or invalid expectation type | Configuration ERROR before connecting |
+| Inverted endpoints, unknown predicate or invalid expectation type | Configuration ERROR before connecting |
+| NULL interval endpoint | Configuration ERROR before connecting |
+| Decimal group keys declared as `"1.0"` and `"1.00"`, equal after decoding | Configuration ERROR for duplicate expected keys |
 | Denial, connection or context failure during an aggregate check | Existing access-denial or operational error outcome; no range acceptance |
 | Default and opted-in local diagnostics with aggregate failures | Sanitized report contains only the approved category, never metric values |
 | Different declared expectation revisions in compared reports | Incomparable according to existing comparison rules |

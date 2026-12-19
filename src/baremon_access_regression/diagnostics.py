@@ -205,16 +205,19 @@ def print_local_details(
     mode: LocalDetailMode,
 ) -> None:
     """Print best-effort details without affecting the measured case outcome."""
+    stream = sys.stderr
+    if stream is None:
+        return
     try:
         lines = _describe(case, description, rows, mode)
         if lines:
             print(
                 f"LOCAL DETAILS {case.id}:\n"
                 + "\n".join("  " + line for line in lines),
-                file=sys.stderr,
+                file=stream,
             )
     except Exception:
         # Display errors must not replace a measured deviation or expose raw
         # connector exceptions. The sanitized case result remains authoritative.
-        with suppress(OSError):
-            print(f"LOCAL DETAILS {case.id} — unavailable", file=sys.stderr)
+        with suppress(Exception):
+            print(f"LOCAL DETAILS {case.id} — unavailable", file=stream)
