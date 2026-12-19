@@ -13,6 +13,7 @@ External GitHub Actions use full commit SHAs.
 | Public CLI checks | `tests/requirements-reference-{min,max}.txt` and `tests/requirements-quality.txt` (includes the build backend) | CPython 3.12/3.13 on Ubuntu x64 and macOS arm64 |
 | Fresh wheel and source-distribution checks | Selected reference endpoint lock, build lock for the source distribution, verified local wheelhouse | Public CLI matrix |
 | Offline connector compatibility | `tests/requirements-connector-{min,max}.txt` and quality lock | CPython 3.12 on Ubuntu x64 |
+| Offline reference and deployment lock checks | Release reference, build and protected connector locks in one fresh environment, Snowflake CLI lock in a second fresh environment | CPython 3.12 on Ubuntu x64 |
 | Release build | `tests/requirements-reference.txt` and quality lock | CPython 3.12 on Ubuntu x64 |
 | Trusted smoke, reference checks and lab | Reference and build locks, plus `tests/requirements-snowflake.txt` for connector jobs | CPython 3.12 on Ubuntu x64 |
 | Historical custom-expectation validation | Reference and connector locks at the immutable v0.1.0 commit, plus the backend entry from that commit's quality lock | CPython 3.12 on Ubuntu x64 |
@@ -100,6 +101,48 @@ compatible wheels for each supported target. Re-run the public matrix and
 the corresponding protected installation checks in clean environments after
 regenerating locks. Qualify deployment changes in the approved environment
 before live use.
+
+### Complete dependency proposals
+
+The project maintainer (Baremon s.r.o., GitHub `baremonconsulting`) reviews
+the Dependabot queue every week after the scheduled updates and prioritizes
+security alerts by severity and affected installation path. Record the
+disposition and supporting evidence on each proposal.
+
+1. Review the proposal's original base and compare its dependency changes
+   with current `main`. Check the package metadata and the requirements of
+   related direct and transitive dependencies. Close a superseded proposal
+   with a link to the qualified version or replacement change.
+2. Complete inconsistent proposals on a branch from current `main`. Change
+   the relevant direct inputs and dependency metadata together, and run the
+   regeneration command in each affected lock header. For the Snowflake CLI,
+   update `tests/requirements-snowflake-cli.in` and regenerate the whole
+   platform-specific lock, including the dependencies and hashes required by
+   the new CLI version.
+3. Preserve the qualified release and protected reference pins until a new
+   combination is deliberately qualified. Record an upstream dependency
+   conflict and defer the proposal until compatible versions are available.
+   A security alert affecting these pins requires its own qualification
+   decision.
+4. Require the complete public checks on the replacement or updated PR.
+   The reference and deployment lock job verifies hash-locked installations,
+   dependency consistency, the release package and connector import, and the
+   deployment CLI's version and local command help. It uses separate fresh
+   environments for these installations. The aggregate `Python checks`
+   requires this job as well as both endpoint matrices.
+5. Link a superseding PR when closing an outdated proposal. Record the
+   actual offline qualification and complete the appropriate approved live
+   qualification before deploying a new runtime.
+
+The December 2026 proposals illustrated three maintenance cases. A YAML
+lock-only update failed the fresh artifact installation because the wheel's
+former exact YAML requirement differed from the installed version.
+The qualified metadata range and endpoint checks now cover this version.
+The proposed protobuf 7 update conflicts with the protected connector's
+protobuf requirement (`>=6.32.1,<7`). The Snowflake CLI 3.36.0 update
+requires a complete lock with setuptools 84.2.1 and the CLI's dependency
+closure. The reference and deployment lock checks exercise these
+installation paths in public CI.
 
 See [pip secure installs](https://pip.pypa.io/en/stable/topics/secure-installs/),
 [uv lock generation](https://docs.astral.sh/uv/pip/compile/) and

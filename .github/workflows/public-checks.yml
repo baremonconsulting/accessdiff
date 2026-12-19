@@ -91,9 +91,43 @@ jobs:
           python -m unittest discover -s tests -v
           baremon-access-regression --version
 
+  locked-installations:
+    name: Reference and deployment lock checks (Python 3.12)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Verify the release reference and protected connector locks offline
+        run: |
+          python -m venv "$RUNNER_TEMP/reference-lock"
+          "$RUNNER_TEMP/reference-lock/bin/python" -m pip install --only-binary=:all: --require-hashes \
+            -r tests/requirements-reference.txt -r tests/requirements-build.txt -r tests/requirements-snowflake.txt
+          "$RUNNER_TEMP/reference-lock/bin/python" -m pip install --no-index --no-build-isolation \
+            --check-build-dependencies --no-deps '.[snowflake]'
+          "$RUNNER_TEMP/reference-lock/bin/python" -m pip check
+          "$RUNNER_TEMP/reference-lock/bin/python" -c 'import snowflake.connector'
+          "$RUNNER_TEMP/reference-lock/bin/baremon-access-regression" --version
+      - name: Verify the deployment CLI lock offline
+        run: |
+          python -m venv "$RUNNER_TEMP/deployment-cli-lock"
+          "$RUNNER_TEMP/deployment-cli-lock/bin/python" -m pip install --only-binary=:all: --require-hashes \
+            -r tests/requirements-snowflake-cli.txt
+          "$RUNNER_TEMP/deployment-cli-lock/bin/python" -m pip check
+          "$RUNNER_TEMP/deployment-cli-lock/bin/python" -m pip install --dry-run --no-index --no-deps \
+            -r tests/requirements-snowflake-cli.in
+          mkdir -m 700 "$RUNNER_TEMP/deployment-cli-home"
+          export SNOWFLAKE_HOME="$RUNNER_TEMP/deployment-cli-home"
+          "$RUNNER_TEMP/deployment-cli-lock/bin/snow" --version
+          "$RUNNER_TEMP/deployment-cli-lock/bin/snow" streamlit deploy --help
+
   checks:
     name: Python checks
-    needs: [quality, connector]
+    needs: [quality, connector, locked-installations]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -103,8 +137,11 @@ jobs:
         env:
           QUALITY_RESULT: ${{ needs.quality.result }}
           CONNECTOR_RESULT: ${{ needs.connector.result }}
+          LOCKED_INSTALLATIONS_RESULT: ${{ needs.locked-installations.result }}
         run: |
           echo "Python quality matrix: $QUALITY_RESULT"
           echo "Connector compatibility matrix: $CONNECTOR_RESULT"
+          echo "Reference and deployment lock checks: $LOCKED_INSTALLATIONS_RESULT"
           test "$QUALITY_RESULT" = success
           test "$CONNECTOR_RESULT" = success
+          test "$LOCKED_INSTALLATIONS_RESULT" = success
