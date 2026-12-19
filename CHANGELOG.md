@@ -16,6 +16,8 @@ Development builds on `main` use version `0.2.0.dev0`.
   access deviations, operational errors, skipped tests and incomplete runs
   as distinct CI outcomes.
 - Check documentation links and anchors as part of the public CI gate.
+- Export a synthetic starter suite, configuration templates and versioned
+  report examples from an installed package with `init`.
 
 ### Changed
 

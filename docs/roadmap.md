@@ -33,6 +33,7 @@ The `main` branch builds the development version `0.2.0.dev0`. Changes in this
 version include standalone report assembly and storage, sanitized JUnit output
 for CI, the GitHub setup Action, qualified dependency ranges, expanded public
 CI and updated distribution metadata and documentation.
+The development package also provides bundled starter examples through `init`.
 
 The setup Action currently installs the released v0.1.0 wheel. Follow the
 [Unreleased changelog](../CHANGELOG.md#unreleased) for changes under development.

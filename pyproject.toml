@@ -53,7 +53,14 @@ baremon-access-regression = "baremon_access_regression.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-baremon_access_regression = ["py.typed"]
+baremon_access_regression = [
+    "py.typed",
+    "example_data/*.toml",
+    "example_data/quickstart/*.sql",
+    "example_data/quickstart/*.yaml",
+    "example_data/reports/*.json",
+    "example_data/reports/v2/*.json",
+]
 
 [tool.ruff]
 target-version = "py312"

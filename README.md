@@ -154,6 +154,11 @@ python3.12 -m venv .venv
 .venv/bin/baremon-access-regression --version
 ```
 
+After installing a development build, `baremon-access-regression init starter`
+creates a new directory with the bundled synthetic suite, configuration
+templates and report examples. The [user quickstart](docs/quickstart.md)
+describes the package-only offline walkthrough.
+
 ## Project status
 
 Follow the [roadmap](docs/roadmap.md), [changelog](CHANGELOG.md) and

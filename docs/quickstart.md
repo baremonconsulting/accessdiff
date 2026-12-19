@@ -10,25 +10,37 @@ configuration validation run locally and need no Snowflake account.
 
 Use a POSIX shell and CPython 3.12 with `venv` and pip. See the
 [supported environments](../README.md#supported-environments) for other
-qualified Python versions and platforms. Start in a directory with room for a
-new checkout.
+qualified Python versions and platforms.
+
+For the development version `0.2.0.dev0`, install a reviewed development wheel
+in a virtual environment, or follow the
+[development installation](../README.md#development-checkout-unreleased).
+The installed package includes the starter files, so they can be created in a
+local directory without a repository checkout. Run these commands from a
+working directory with the `.venv` used for the installation:
+
+```bash
+example_dir=starter
+.venv/bin/baremon-access-regression init "$example_dir"
+```
+
+Choose a new directory name. `init` exports the synthetic suite, relative SQL
+files, placeholder profiles and connections, and V1 and V2 synthetic report
+examples. An existing destination is left intact.
 
 The current published release is
 [v0.1.0](https://github.com/baremonconsulting/baremon-access-regression/releases/tag/v0.1.0).
-Follow the [five-command released installation and demo](../README.md#install-the-released-version)
+For the published v0.1.0, follow the
+[five-command released installation and demo](../README.md#install-the-released-version)
 to install its checksummed wheel and compare two matching tagged report examples.
-The deliberate masking regression exits 1.
-
-For the unreleased development version `0.2.0.dev0`, use the
-[development installation](../README.md#development-checkout-unreleased) in a
-separate checkout. Continue from the repository root with the `.venv` created
-by the chosen installation. Use the examples from the same revision as the
-installed CLI.
+The deliberate masking regression exits 1. That immutable release predates
+`init`; continue from its tagged checkout and set `example_dir=examples`.
+Use the files matching the installed CLI throughout the rest of the guide.
 
 ```bash
 .venv/bin/baremon-access-regression --version
-.venv/bin/baremon-access-regression diff examples/reports/v2/pass.json examples/reports/v2/pass.json
-.venv/bin/baremon-access-regression diff examples/reports/v2/pass.json examples/reports/v2/mask-loss.json
+.venv/bin/baremon-access-regression diff "$example_dir/reports/v2/pass.json" "$example_dir/reports/v2/pass.json"
+.venv/bin/baremon-access-regression diff "$example_dir/reports/v2/pass.json" "$example_dir/reports/v2/mask-loss.json"
 ```
 
 The first comparison exits 0: all three tests still meet their expectations.
@@ -46,8 +58,8 @@ rows with stable keys, including one NULL value. Its
 Validate the suite and placeholder profile locally:
 
 ```bash
-.venv/bin/baremon-access-regression validate examples/quickstart/items.yaml \
-  --profiles examples/profiles.toml
+.venv/bin/baremon-access-regression validate "$example_dir/quickstart/items.yaml" \
+  --profiles "$example_dir/profiles.toml"
 ```
 
 A successful validation reports one test and one selected profile. It checks
@@ -55,17 +67,18 @@ configuration and input files without opening a Snowflake connection.
 
 The current repository also contains a placeholder
 [connections.toml](../examples/connections.toml) for the `service` alias.
-In a development checkout, validate the matching templates together:
+The development starter directory contains both matching templates. Validate
+them together:
 
 ```bash
-.venv/bin/baremon-access-regression validate examples/quickstart/items.yaml \
-  --profiles examples/profiles.toml --connections examples/connections.toml
+.venv/bin/baremon-access-regression validate "$example_dir/quickstart/items.yaml" \
+  --profiles "$example_dir/profiles.toml" --connections "$example_dir/connections.toml"
 ```
 
 The published v0.1.0 source predates the connection template. If using that
 checkout, copy the template from the link above into a new private directory
 outside the checkout. Use that file path for `--connections` in place of
-`examples/connections.toml`. The alias and example context values match the
+`$example_dir/connections.toml`. The alias and example context values match the
 released profile. Successful validation of the placeholders establishes local
 configuration consistency; it does not establish authentication or access.
 
@@ -104,12 +117,15 @@ package revision. For v0.1.0, use the release wheel with its `snowflake` extra:
 ```
 
 For a development checkout, use `.venv/bin/python -m pip install '.[snowflake]'`
-from its repository root instead. See the
+from its repository root. For a development wheel, install its `snowflake`
+extra from the same reviewed wheel. See the
 [dependency policy](ci-supply-chain.md#dependency-range-policy).
 
-Copy the [profile template](../examples/profiles.toml) and the
+Copy the exported [profile template](../examples/profiles.toml) and
 [connection template](../examples/connections.toml) into a new, restricted
-local directory outside the checkout. Use the canonical uppercase
+local directory outside the example directory and any repository checkout.
+For the released checkout, use the matching profile and the separately copied
+connection template. Use the canonical uppercase
 `ORGANIZATION-ACCOUNT` identifier and the exact expected user, role, warehouse,
 database and schema for your already provisioned reader in both files. Use
 an identity whose declared `user` value works for login and matches the
@@ -144,9 +160,9 @@ the second requires the approved Snowflake connection and query scope.
 
 ```bash
 private_dir="$HOME/.config/baremon-access-regression"
-.venv/bin/baremon-access-regression validate examples/quickstart/items.yaml \
+.venv/bin/baremon-access-regression validate "$example_dir/quickstart/items.yaml" \
   --profiles "$private_dir/profiles.toml" --connections "$private_dir/connections.toml"
-.venv/bin/baremon-access-regression test examples/quickstart/items.yaml \
+.venv/bin/baremon-access-regression test "$example_dir/quickstart/items.yaml" \
   --profiles "$private_dir/profiles.toml" --connections "$private_dir/connections.toml" \
   --report-version 2 --report "$private_dir/items-first.json"
 ```
